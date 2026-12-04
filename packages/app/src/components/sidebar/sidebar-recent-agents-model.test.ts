@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 import { en } from "@/i18n/resources/en";
 import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
+import { favoriteAgentKey } from "@/stores/sidebar-favorite-agent-rows-store";
 import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
 import {
   buildRecentAgentGroups,
@@ -122,7 +123,13 @@ describe("buildRecentAgentGroups", () => {
       createAgent({ id: "done" }),
       createAgent({ id: "running", status: "running" }),
       createAgent({ id: "needs", pendingPermissionCount: 1 }),
-      createAgent({ id: "failed", status: "error" }),
+      // An error only reads as failed while it is unread; a bare `status: "error"` is done.
+      createAgent({
+        id: "failed",
+        status: "error",
+        requiresAttention: true,
+        attentionReason: "error",
+      }),
       createAgent({ id: "attention", requiresAttention: true }),
     ];
 
@@ -198,5 +205,26 @@ describe("buildRecentAgentGroups", () => {
     );
 
     expect(allAgentIds(groups)).toEqual(["root"]);
+  });
+
+  it("leaves starred agents to the Favorites section instead of repeating them below", () => {
+    const starred = createAgent({ id: "starred" });
+    const other = createAgent({
+      id: "other",
+      lastActivityAt: new Date("2026-10-01T09:00:00.000Z"),
+    });
+
+    const groups = buildRecentAgentGroups([starred, other], translate, [favoriteAgentKey(starred)]);
+
+    expect(allAgentIds(groups)).toEqual(["other"]);
+  });
+
+  it("keeps a starred agent in its group when the favorites list goes stale", () => {
+    const agent = createAgent({ id: "agent" });
+
+    // A key that matches no live agent must not suppress anything.
+    const groups = buildRecentAgentGroups([agent], translate, ["host-a:gone"]);
+
+    expect(allAgentIds(groups)).toEqual(["agent"]);
   });
 });

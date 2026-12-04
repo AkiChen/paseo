@@ -100,6 +100,18 @@ export function createMarkdownStyles(
         checkmarkColor: theme.colors.accentForeground,
         borderColor: theme.colors.foregroundMuted,
       },
+      // KaTeX emits MathML on web, which the browser lays out in its own fonts: no stylesheet,
+      // no background box, and the formula follows the chat theme like the text around it.
+      math: {
+        fontSize,
+        color: paragraph.color,
+        backgroundColor: "transparent",
+        padding: 0,
+        marginTop: 0,
+        marginBottom: blockGap,
+        textAlign: "center",
+      },
+      inlineMath: { color: paragraph.color },
       inlineImage: { size: paragraph.lineHeight },
       image: { ...block, height: 320, resizeMode: "contain", borderRadius: 8 },
       thematicBreak: { ...block, color: theme.colors.border, height: 1 },

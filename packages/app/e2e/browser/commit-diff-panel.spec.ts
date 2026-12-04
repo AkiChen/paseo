@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../support/fixtures";
 import { openChangesTreePanel } from "../support/helpers/workspace-tabs";
 
@@ -87,6 +87,52 @@ test("commit history shows dates and shares diff layout preferences", async ({
   await expect(panel.getByTestId("git-diff-canvas")).toBeVisible();
 });
 
+// The commit panel lost its collapse state when it merged upstream, which left
+// every commit file header inert: clicking one did nothing.
+test("pressing a commit file header folds its diff", async ({ page, withWorkspace }) => {
+  const workspace = await withWorkspace({ prefix: "commit-diff-fold-" });
+  await createFeatureCommit(workspace.repoPath);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await workspace.navigateTo();
+  const panel = await openFeatureCommitDiff(page);
+
+  const header = panel.getByTestId("diff-file-0-toggle");
+  const body = panel.getByTestId("diff-file-0-body");
+  await expect(header).toHaveAttribute("aria-expanded", "true", { timeout: 30_000 });
+  await expect(body).toBeVisible();
+
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(body).not.toBeVisible();
+
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(body).toBeVisible();
+});
+
+test("commit diff options fold and unfold every file at once", async ({ page, withWorkspace }) => {
+  const workspace = await withWorkspace({ prefix: "commit-diff-fold-all-" });
+  await createFeatureCommit(workspace.repoPath);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await workspace.navigateTo();
+  const panel = await openFeatureCommitDiff(page);
+
+  const firstHeader = panel.getByTestId("diff-file-0-toggle");
+  const firstBody = panel.getByTestId("diff-file-0-body");
+  await expect(firstHeader).toHaveAttribute("aria-expanded", "true", { timeout: 30_000 });
+
+  const options = panel.getByTestId("commit-diff-options-menu");
+  await options.click();
+  await page.getByTestId("commit-diff-toggle-collapse-all").click();
+  await expect(firstHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(firstBody).not.toBeVisible();
+
+  await options.click();
+  await page.getByTestId("commit-diff-toggle-collapse-all").click();
+  await expect(firstHeader).toHaveAttribute("aria-expanded", "true");
+  await expect(firstBody).toBeVisible();
+});
+
 test("a fresh commit says just now and its age advances", async ({ page, withWorkspace }) => {
   const workspace = await withWorkspace({ prefix: "commit-relative-time-" });
   const committedAt = new Date();
@@ -101,6 +147,24 @@ test("a fresh commit says just now and its age advances", async ({ page, withWor
   await page.clock.fastForward("03:00");
   await expect(row).toContainText("3m ago");
 });
+
+async function openFeatureCommitDiff(page: Page): Promise<Locator> {
+  await openChangesTreePanel(page);
+  const commitsSection = page.getByRole("button", { name: /Commits/i });
+  await expect(commitsSection).toBeVisible({ timeout: 30_000 });
+  await commitsSection.click();
+  // A retained second host keeps its own commits section mounted, so the same
+  // subject can resolve twice; either row opens this commit.
+  const commitRow = page
+    .locator('[data-testid^="commit-row-"]')
+    .filter({ hasText: COMMIT_SUBJECT })
+    .first();
+  await expect(commitRow).toContainText(COMMIT_SUBJECT, { timeout: 30_000 });
+  await commitRow.click();
+  const panel = page.getByTestId("commit-diff-panel").filter({ visible: true });
+  await expect(panel.getByTestId("diff-file-0")).toBeVisible({ timeout: 30_000 });
+  return panel;
+}
 
 async function createFeatureCommit(
   repoPath: string,

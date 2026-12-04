@@ -67,6 +67,8 @@ function makeProject(
 function projectionInput(options?: {
   groupMode?: "project" | "status";
   pinnedCollapsed?: boolean;
+  favoritesCollapsed?: boolean;
+  favoriteWorkspaceKeys?: string[];
 }) {
   const pinned = makeWorkspace("pinned", "running");
   const unpinned = makeWorkspace("unpinned", "needs_input");
@@ -81,9 +83,11 @@ function projectionInput(options?: {
       [pinned.entry.workspaceKey, pinned.entry],
       [unpinned.entry.workspaceKey, unpinned.entry],
     ]),
+    favoriteWorkspaceKeys: options?.favoriteWorkspaceKeys ?? [],
     projectNamesByViewKey: new Map([["project", "Project"]]),
     groupMode: options?.groupMode ?? ("project" as const),
     pinnedCollapsed: options?.pinnedCollapsed ?? false,
+    favoritesCollapsed: options?.favoritesCollapsed ?? false,
     collapsedProjectKeys: new Set<string>(),
     collapsedWorkspaceGroupKeys: new Set<string>(),
     t: i18n.t,
@@ -105,6 +109,7 @@ function twoProjectInput(groupMode: "project" | "status") {
       [first.entry.workspaceKey, first.entry],
       [second.entry.workspaceKey, second.entry],
     ]),
+    favoriteWorkspaceKeys: [],
     projectNamesByViewKey: new Map([
       ["project", "Project"],
       ["other-project", "Other project"],
@@ -174,5 +179,66 @@ describe("buildSidebarProjection", () => {
     expect(projection.shortcutModel.shortcutTargets).toEqual([
       { serverId: "srv", workspaceId: "unpinned" },
     ]);
+  });
+
+  it("moves a starred row out of its status group into shortcut order above it", () => {
+    const starred = makeWorkspace("starred", "done");
+    const other = makeWorkspace("other", "needs_input");
+    const projection = buildSidebarProjection({
+      ...projectionInput({
+        groupMode: "status",
+        favoriteWorkspaceKeys: [starred.entry.workspaceKey],
+      }),
+      projects: [makeProject([starred.placement, other.placement])],
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+      workspaceEntriesByKey: new Map([
+        [starred.entry.workspaceKey, starred.entry],
+        [other.entry.workspaceKey, other.entry],
+      ]),
+    });
+
+    // The row shows once: the "done" group it belonged to has no rows left, so it is gone too.
+    expect(projection.workspaceGroups.map((group) => group.key)).toEqual(["needs_input"]);
+    expect(projection.shortcutModel.shortcutTargets).toEqual([
+      { serverId: "srv", workspaceId: "starred" },
+      { serverId: "srv", workspaceId: "other" },
+    ]);
+  });
+
+  it("keeps a starred row in project mode, which has no Favorites section", () => {
+    const starred = makeWorkspace("starred", "done");
+    const projection = buildSidebarProjection({
+      ...projectionInput({
+        groupMode: "project",
+        favoriteWorkspaceKeys: [starred.entry.workspaceKey],
+      }),
+      projects: [makeProject([starred.placement])],
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+      workspaceEntriesByKey: new Map([[starred.entry.workspaceKey, starred.entry]]),
+    });
+
+    expect(
+      projection.pinnedGroups.unpinnedProjects[0]?.workspaces.map((entry) => entry.workspaceId),
+    ).toEqual(["starred"]);
+    expect(projection.shortcutModel.shortcutTargets).toEqual([
+      { serverId: "srv", workspaceId: "starred" },
+    ]);
+  });
+
+  it("does not number favorites while the favorites section is collapsed", () => {
+    const starred = makeWorkspace("starred", "done");
+    const projection = buildSidebarProjection({
+      ...projectionInput({
+        groupMode: "status",
+        favoritesCollapsed: true,
+        favoriteWorkspaceKeys: [starred.entry.workspaceKey],
+      }),
+      projects: [makeProject([starred.placement])],
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+      workspaceEntriesByKey: new Map([[starred.entry.workspaceKey, starred.entry]]),
+    });
+
+    expect(projection.workspaceGroups).toEqual([]);
+    expect(projection.shortcutModel.shortcutTargets).toEqual([]);
   });
 });

@@ -3,6 +3,8 @@ import React, { useMemo, type CSSProperties } from "react";
 
 export interface MarkdownMathProps {
   tex: string;
+  /** Display math sits on its own line and centers; inline math runs with the text. */
+  display?: boolean;
 }
 
 const CONTAINER_STYLE: CSSProperties = {
@@ -11,6 +13,13 @@ const CONTAINER_STYLE: CSSProperties = {
   overflowX: "auto",
   overflowY: "hidden",
   textAlign: "center",
+  color: "inherit",
+};
+
+const INLINE_STYLE: CSSProperties = {
+  display: "inline-block",
+  padding: "0 2px",
+  verticalAlign: "baseline",
   color: "inherit",
 };
 
@@ -23,7 +32,7 @@ const FALLBACK_STYLE: CSSProperties = {
 };
 
 /**
- * Display math on web and Electron.
+ * Math on web and Electron.
  *
  * KaTeX renders MathML (`output: "mathml"`), which Chromium lays out natively —
  * so the app needs neither KaTeX's stylesheet nor its web fonts. The HTML
@@ -31,12 +40,12 @@ const FALLBACK_STYLE: CSSProperties = {
  * place to mount a stylesheet per formula. Text color is inherited, so the
  * formula follows the chat theme on its own.
  */
-export function MarkdownMath({ tex }: MarkdownMathProps) {
+export function MarkdownMath({ tex, display = false }: MarkdownMathProps) {
   const innerHtml = useMemo(() => {
     try {
       return {
         __html: renderToString(tex, {
-          displayMode: true,
+          displayMode: display,
           throwOnError: false,
           output: "mathml",
           strict: false,
@@ -45,11 +54,12 @@ export function MarkdownMath({ tex }: MarkdownMathProps) {
     } catch {
       return null;
     }
-  }, [tex]);
+  }, [tex, display]);
 
   if (innerHtml === null) {
-    return <pre style={FALLBACK_STYLE}>{tex}</pre>;
+    return display ? <pre style={FALLBACK_STYLE}>{tex}</pre> : <code>{tex}</code>;
   }
 
+  if (!display) return <span style={INLINE_STYLE} dangerouslySetInnerHTML={innerHtml} />;
   return <div style={CONTAINER_STYLE} dangerouslySetInnerHTML={innerHtml} />;
 }

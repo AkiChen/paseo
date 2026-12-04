@@ -228,6 +228,8 @@ function selectionForSelectedWorkspace(
 
 interface SidebarWorkspaceListProps {
   workspaceGroups: SidebarWorkspaceGroup[];
+  /** The Favorites section's rows, straight from the projection that took them out of the groups. */
+  favoriteWorkspaces: SidebarWorkspaceEntry[];
   /** What `useProjectIcons` is asked for, straight from the projection. See `SidebarProjection`. */
   projectIconTargets: SidebarProjectIconTarget[];
   pinnedGroups: PinnedSidebarGroups;
@@ -2000,6 +2002,7 @@ const MemoProjectBlock = memo(ProjectBlock, areProjectBlockPropsEqual);
 
 export function SidebarWorkspaceList({
   workspaceGroups,
+  favoriteWorkspaces,
   projectIconTargets,
   pinnedGroups,
   projects,
@@ -2079,6 +2082,7 @@ export function SidebarWorkspaceList({
     groupMode !== "project" ? (
       <SidebarGroupedModeList
         workspaceGroups={workspaceGroups}
+        favoriteWorkspaces={favoriteWorkspaces}
         pinnedGroups={pinnedGroups}
         workspaceEntriesByKey={workspaceEntriesByKey}
         projectIconByProjectViewKey={projectIconByProjectViewKey}
@@ -2131,6 +2135,7 @@ export function SidebarWorkspaceList({
  */
 function SidebarGroupedModeList({
   workspaceGroups,
+  favoriteWorkspaces,
   pinnedGroups,
   workspaceEntriesByKey,
   projectIconByProjectViewKey,
@@ -2146,6 +2151,7 @@ function SidebarGroupedModeList({
   dragGestureHostActive,
 }: {
   workspaceGroups: SidebarWorkspaceGroup[];
+  favoriteWorkspaces: SidebarWorkspaceEntry[];
   pinnedGroups: PinnedSidebarGroups;
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   projectIconByProjectViewKey: ReadonlyMap<string, string | null>;
@@ -2173,8 +2179,8 @@ function SidebarGroupedModeList({
   return (
     <SidebarStatusWorkspaceList
       groups={workspaceGroups}
+      favoriteWorkspaces={favoriteWorkspaces}
       pinnedWorkspaces={pinnedWorkspaces}
-      workspaceEntriesByKey={workspaceEntriesByKey}
       projectIconByProjectViewKey={projectIconByProjectViewKey}
       shortcutIndexByWorkspaceKey={_projectShortcutIndex}
       showShortcutBadges={showShortcutBadges}
@@ -2217,6 +2223,7 @@ function ProjectModeList({
 }: Omit<
   SidebarWorkspaceListProps,
   | "workspaceGroups"
+  | "favoriteWorkspaces"
   | "projectIconTargets"
   | "groupMode"
   | "hasProjectsBeforeFilter"

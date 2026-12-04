@@ -26,7 +26,10 @@ import { MathFence } from "./fence/math";
 import { MermaidFence, MermaidStreamingContext, splitMermaidFences } from "./fence/mermaid";
 
 const ThemedMarkdown = withUnistyles(EnrichedMarkdownText);
-const MD4C_FLAGS = { latexMath: false, hardSoftBreaks: true, admonitions: true };
+// The engine reads `$…$` and `$$…$$` as math. Native needs a RaTeX dependency for those spans
+// and would render the dollars as literal text without it, so the fence path below is its only
+// math; web draws them with KaTeX, which also keeps a formula inside its list item or quote.
+const MD4C_FLAGS = { latexMath: isWeb, hardSoftBreaks: true, admonitions: true };
 // A README is written for its forge, where the lines of a paragraph join into one.
 const EXTERNAL_MD4C_FLAGS = { ...MD4C_FLAGS, hardSoftBreaks: false };
 
@@ -110,9 +113,10 @@ const MarkdownPart = memo(function MarkdownPart({
     (environment.client?.readFile
       ? { readFile: environment.client.readFile.bind(environment.client) }
       : undefined);
-  // Agents write display math as `$$`/`\[`, which markdown has no node for. Rewrite it
-  // into a `math` fence so the code-block renderer draws it with KaTeX.
-  const mathNormalizedText = useMemo(() => normalizeDisplayMath(text), [text]);
+  // `\[ … \]` is an escaped bracket to the engine, so it becomes a `math` fence the code-block
+  // renderer draws with KaTeX. Web takes that path for `$$` blocks too: the engine keeps the
+  // formula inside the list item or quote it was written in.
+  const mathNormalizedText = useMemo(() => normalizeDisplayMath(text, { dollars: !isWeb }), [text]);
   const { markdown, imageSources, linkRecognition, linkSource } = useMarkdownSource(
     mathNormalizedText,
     {

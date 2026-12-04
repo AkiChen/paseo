@@ -125,13 +125,9 @@ interface FavoriteRowTokens {
 
 interface StatusWorkspaceListProps {
   groups: SidebarWorkspaceGroup[];
+  /** The Favorites section's rows, in Favorites order — the same list the projection walked. */
+  favoriteWorkspaces: SidebarWorkspaceEntry[];
   pinnedWorkspaces: SidebarWorkspaceEntry[];
-  /**
-   * Every row the list can show, before any grouping or hoisting. Starred or pinned rows drop
-   * out of the grouped lists below, so their entries are what the Favorites and Pinned sections
-   * look up to render a row.
-   */
-  workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   projectIconByProjectViewKey: ReadonlyMap<string, string | null>;
   shortcutIndexByWorkspaceKey: Map<string, number>;
   showShortcutBadges: boolean;
@@ -149,8 +145,8 @@ interface StatusWorkspaceListProps {
 
 export function SidebarStatusWorkspaceList({
   groups,
+  favoriteWorkspaces,
   pinnedWorkspaces,
-  workspaceEntriesByKey,
   projectIconByProjectViewKey,
   shortcutIndexByWorkspaceKey,
   showShortcutBadges,
@@ -202,19 +198,11 @@ export function SidebarStatusWorkspaceList({
     expanded: pinnedWorkspacesExpanded,
   });
 
-  // Starred rows are hoisted into Favorites the way pinned chats are hoisted into Pinned: the
-  // star itself is the membership test, so nothing here has to be pruned when a row goes away.
-  // A starred row usually also appears in the status groups that follow — the two sections
-  // answer different questions ("what did I mark" vs "what changed") and both stay truthful.
+  // Starred rows are hoisted into Favorites the way pinned chats are hoisted into Pinned. A star
+  // is a placement, not a badge: the projection already removed the starred rows from `groups`
+  // (it reads the same keys), so the rows handed to us here and the rows rendered below are
+  // disjoint by construction. The store subscription is only for the star glyph on other rows.
   const starredKeys = useMemo(() => new Set(favoriteAgentKeys), [favoriteAgentKeys]);
-  const favoriteWorkspaces = useMemo(
-    () =>
-      favoriteAgentKeys.flatMap((workspaceKey) => {
-        const entry = workspaceEntriesByKey.get(workspaceKey);
-        return entry ? [entry] : [];
-      }),
-    [favoriteAgentKeys, workspaceEntriesByKey],
-  );
   const [favoriteWorkspacesExpanded, setFavoriteWorkspacesExpanded] = useState(false);
   const toggleFavoriteWorkspacesExpanded = useCallback(
     () => setFavoriteWorkspacesExpanded((current) => !current),

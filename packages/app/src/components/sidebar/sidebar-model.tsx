@@ -15,6 +15,7 @@ import {
   type SidebarGroupMode,
 } from "@/stores/sidebar-view-store";
 import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
+import { useSidebarFavoriteAgentsStore } from "@/stores/sidebar-favorite-agents-store";
 import type { SidebarShortcutModel } from "@/utils/sidebar-shortcuts";
 import { buildSidebarProjection } from "./sidebar-projection";
 import type { SidebarProjectIconTarget } from "@/utils/sidebar-project-row-model";
@@ -39,6 +40,8 @@ interface SidebarModel extends SidebarWorkspacesListResult {
   hasProjectsBeforeFilter: boolean;
   groupMode: SidebarGroupMode;
   workspaceGroups: SidebarWorkspaceGroup[];
+  /** The starred rows, the only place they appear in status mode. Empty in project mode. */
+  favoriteWorkspaces: SidebarWorkspaceEntry[];
   projectIconTargets: SidebarProjectIconTarget[];
   pinnedGroups: PinnedSidebarGroups;
   collapsedProjectKeys: ReadonlySet<string>;
@@ -73,7 +76,11 @@ export function SidebarModelProvider({
     (state) => state.collapsedWorkspaceGroupKeys,
   );
   const pinnedCollapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedPinned);
+  const favoritesCollapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedFavorites);
   const pinnedWorkspaceOrder = useSidebarOrderStore((state) => state.pinnedWorkspaceOrder);
+  // Subscribed here, not in the list, because the star decides which rows the projection emits:
+  // a starred row leaves its status group and lives in Favorites only.
+  const favoriteWorkspaceKeys = useSidebarFavoriteAgentsStore((state) => state.favoriteAgentKeys);
   const toggleProjectCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleProjectCollapsed,
   );
@@ -158,9 +165,11 @@ export function SidebarModelProvider({
       pinnedKeys,
       pinnedWorkspaceOrder,
       workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
+      favoriteWorkspaceKeys,
       projectNamesByViewKey: list.projectNamesByViewKey,
       groupMode,
       pinnedCollapsed,
+      favoritesCollapsed,
       collapsedProjectKeys,
       collapsedWorkspaceGroupKeys,
       t,
@@ -171,6 +180,8 @@ export function SidebarModelProvider({
       groupMode,
       list.projectNamesByViewKey,
       filteredProjects,
+      favoriteWorkspaceKeys,
+      favoritesCollapsed,
       pinnedCollapsed,
       pinnedKeys,
       pinnedWorkspaceOrder,
@@ -189,6 +200,7 @@ export function SidebarModelProvider({
       workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
       groupMode,
       workspaceGroups: projection.workspaceGroups,
+      favoriteWorkspaces: projection.favoriteWorkspaces,
       projectIconTargets: projection.projectIconTargets,
       pinnedGroups: projection.pinnedGroups,
       collapsedProjectKeys,

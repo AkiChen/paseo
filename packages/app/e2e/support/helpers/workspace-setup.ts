@@ -78,7 +78,11 @@ export async function seedProjectForWorkspaceSetup(
 }
 
 export function projectNameFromPath(repoPath: string): string {
-  return repoPath.replace(/\/+$/, "").split("/").findLast(Boolean) ?? repoPath;
+  // The sidebar row shows the directory name, so the last path segment is what
+  // the locator matches. Split on both separators: a Windows checkout hands this
+  // helper backslashes, and splitting on `/` alone returns the whole path.
+  const segments = repoPath.split(/[\\/]/).filter((segment) => segment.length > 0);
+  return segments[segments.length - 1] ?? repoPath;
 }
 
 export async function openHomeWithProject(page: Page, repoPath: string): Promise<void> {

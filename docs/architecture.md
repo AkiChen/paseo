@@ -494,6 +494,20 @@ The supervisor alone publishes its ready worker's endpoint in `paseo.pid`, clear
 
 Worker restart retains supervisor arguments/environment and rereads the configuration file. Updating a package and observing its new worker version do not refresh the running supervisor code; the launcher owns full-process replacement. See [CLI lifecycle contracts](../public-docs/cli.md#daemon-management).
 
+## Loopback HTTP routes
+
+Two routes answer below daemon bearer auth, because what calls them cannot send it: a terminal
+reporting its activity, and a media element playing a workspace video or audio file.
+`GET /api/files/media?token=…` streams one file with HTTP Range answers (206/304/416, `If-Range`,
+HEAD) from a reusable media token. Both routes refuse a peer whose socket address is not loopback,
+which keeps an intranet-exposed daemon from serving them to other machines; a client on another
+machine reaches the daemon through its own tunnel and looks like loopback.
+
+That rule reaches the client too. `resolveDaemonHttpTarget` only names an origin for a loopback
+endpoint, so a LAN or Tailscale host (and an SSH or relay host, which has no TCP endpoint) loads
+media over the WebSocket file transfer instead. A route that is not mounted answers 404 to the media
+element, which the client treats as one reason to fall back to that transfer.
+
 ## Outbound networking
 
 The daemon and its plugin processes honor `HTTPS_PROXY`, `HTTP_PROXY`, and `NO_PROXY`

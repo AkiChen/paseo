@@ -174,7 +174,12 @@ function LoadedFilePane({
   );
 }
 
-/** One panel mount. Its tab reports unsaved changes until the panel unmounts. */
+/**
+ * The media player for a workspace video or audio file. It reads the file the
+ * same way an inline image does: an absolute path outside the workspace is read
+ * from its filesystem root, so the daemon can hand it over, and the workspace
+ * subdirectory a tab was opened from cannot narrow the read.
+ */
 function MediaFilePane({
   serverId,
   workspaceRoot,
@@ -185,10 +190,19 @@ function MediaFilePane({
   path: string;
 }) {
   const client = useSessionStore((state) => state.sessions[serverId]?.client ?? null);
-  const cwd = workspaceRoot.trim();
+  const root = workspaceRoot.trim();
+  const target = useMemo(
+    () => resolveFilePreviewReadTarget({ path, workspaceRoot: root }),
+    [path, root],
+  );
   return (
     <View style={styles.container} testID="workspace-file-pane">
-      <FileMediaPreview serverId={serverId} cwd={cwd} path={path} client={client} />
+      <FileMediaPreview
+        serverId={serverId}
+        cwd={target?.cwd ?? root}
+        path={target?.path ?? path}
+        client={client}
+      />
     </View>
   );
 }

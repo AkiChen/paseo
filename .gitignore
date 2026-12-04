@@ -99,6 +99,7 @@ app.json
 # Local packaging scratch left behind by the Windows build script (multi-GB staging).
 /.tmp/
 /.tmp-build/
+/.tmp-test/
 packages/desktop/assets/_backup-*/
 
 # Project-local Serena configuration and memories.

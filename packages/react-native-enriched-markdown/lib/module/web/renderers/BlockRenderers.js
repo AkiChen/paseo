@@ -260,6 +260,11 @@ function LatexMathDisplayRenderer({
   capabilities
 }) {
   const content = extractNodeText(node);
+  const CustomMath = capabilities.renderers?.math;
+  if (CustomMath) return /*#__PURE__*/_jsx(CustomMath, {
+    tex: content,
+    display: true
+  });
   return /*#__PURE__*/_jsx(KaTeXRenderer, {
     content: content,
     katex: capabilities.katex,

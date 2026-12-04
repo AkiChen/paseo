@@ -99,15 +99,15 @@ export function SidebarRecentAgentsList({
   const { agents, isInitialLoad, isRevalidating, refreshAll } = useAggregatedAgents({
     demand: active,
   });
-  const groups = useMemo(() => buildRecentAgentGroups(agents, t), [agents, t]);
+  const favoriteAgentIds = useSidebarFavoriteAgentsStore((state) => state.favoriteAgentIds);
+  const toggleFavoriteAgent = useSidebarFavoriteAgentsStore((state) => state.toggleFavoriteAgent);
+  const favoriteAgentIdSet = useMemo(() => new Set(favoriteAgentIds), [favoriteAgentIds]);
 
   // Starred agents get their own block above the status groups, the way Pinned sits above the
   // workspace list. The star is the membership test, so nothing has to be pruned when an agent
   // is archived out of the list; a starred agent that is no longer recent simply stops
-  // resolving. Starred agents still appear in their status group below.
-  const favoriteAgentIds = useSidebarFavoriteAgentsStore((state) => state.favoriteAgentIds);
-  const toggleFavoriteAgent = useSidebarFavoriteAgentsStore((state) => state.toggleFavoriteAgent);
-  const favoriteAgentIdSet = useMemo(() => new Set(favoriteAgentIds), [favoriteAgentIds]);
+  // resolving. A starred agent appears here and nowhere else — `groups` is built with these same
+  // keys — so unstarring it puts it back in its status group.
   const favoriteAgents = useMemo<FavoriteAgent[]>(() => {
     const agentsByKey = new Map(agents.map((agent) => [favoriteAgentKey(agent), agent] as const));
     return favoriteAgentIds.flatMap((key) => {
@@ -115,6 +115,17 @@ export function SidebarRecentAgentsList({
       return agent && agent.workspaceId ? [{ ...agent, workspaceId: agent.workspaceId }] : [];
     });
   }, [agents, favoriteAgentIds]);
+  // The keys the Favorites section actually draws, not every stored star: a star whose agent no
+  // longer resolves has no row up there to move to, so its row must stay in its status group.
+  const renderedFavoriteKeys = useMemo(
+    () => favoriteAgents.map((agent) => favoriteAgentKey(agent)),
+    [favoriteAgents],
+  );
+  const groups = useMemo(
+    () => buildRecentAgentGroups(agents, t, renderedFavoriteKeys),
+    [agents, t, renderedFavoriteKeys],
+  );
+
   const favoritesCollapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedFavorites);
   const toggleFavoritesCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleFavoritesCollapsed,

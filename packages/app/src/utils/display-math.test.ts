@@ -43,6 +43,14 @@ describe("normalizeDisplayMath", () => {
     );
   });
 
+  it("leaves `$$` alone for an engine that parses it natively", () => {
+    // The web engine keeps a dollar block inside its list item, which a fence cannot.
+    const markdown = ["1. 说明：", "   $$a = b$$", "   后续"].join("\n");
+    expect(normalizeDisplayMath(markdown, { dollars: false })).toBe(markdown);
+    // `\[` has no engine rule, so it is still rewritten.
+    expect(normalizeDisplayMath("\\[ x \\]", { dollars: false })).toBe("```math\nx\n```");
+  });
+
   it("parses into a math fence the transcript renderer can draw", () => {
     const parser = createMarkdownParser({ linkify: false });
     const tokens = parser.parse(normalizeDisplayMath("\\[\nF = m a\n\\]"), {});

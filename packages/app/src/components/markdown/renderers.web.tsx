@@ -4,6 +4,7 @@ import type {
   CodeBlockRendererProps,
   LinkRendererProps,
   MarkdownRenderers,
+  MathRendererProps,
 } from "react-native-enriched-markdown";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useFileLink } from "@/assistant-file-links";
@@ -13,6 +14,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { HighlightedCodeBlock } from "@/components/highlighted-code-block";
 import type { Theme } from "@/styles/theme";
 import { MathFence } from "./fence/math";
+import { MarkdownMath } from "./fence/math/render";
 import { MermaidFence } from "./fence/mermaid";
 import { isRecognizedLink, markdownLinkSource } from "./source";
 import { WebBlockquote } from "./quote-block.web";
@@ -32,6 +34,11 @@ function WebCodeBlock({ code, language }: CodeBlockRendererProps) {
   if (kind === "mermaid" || kind === "mmd") return <MermaidFence code={code} />;
   if (kind === "math") return <MathFence code={code} />;
   return <ThemedCodeBlock code={code} language={language} uniProps={codeStyle} />;
+}
+
+/** Share the fence path's KaTeX so `$`/`$$` math and `math` fences draw identically. */
+function WebMath({ tex, display }: MathRendererProps) {
+  return <MarkdownMath tex={tex} display={display} />;
 }
 
 // The library styles links inline, so a stylesheet :hover rule cannot underline them.
@@ -120,4 +127,5 @@ export const WEB_RENDERERS: MarkdownRenderers = {
   codeBlock: WebCodeBlock,
   link: WebLink,
   blockquote: WebBlockquote,
+  math: WebMath,
 };

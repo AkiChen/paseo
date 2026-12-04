@@ -3,6 +3,8 @@ import { Text, View, type TextStyle, type ViewStyle } from "react-native";
 
 export interface MarkdownMathProps {
   tex: string;
+  /** Display math sits on its own line and centers; inline math runs with the text. */
+  display?: boolean;
 }
 
 const WRAPPER_STYLE: ViewStyle = { paddingVertical: 6 };

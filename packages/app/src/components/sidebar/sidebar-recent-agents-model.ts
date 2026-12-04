@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
+import { favoriteAgentKey } from "@/stores/sidebar-favorite-agent-rows-store";
 import {
   deriveSidebarStateBucket,
   STATUS_BUCKET_ORDER,
@@ -29,6 +30,10 @@ export function selectRecentAgents(agents: readonly AggregatedAgent[]): Aggregat
 /**
  * Groups the recent agents the way the workspace list already groups workspaces.
  *
+ * `favoriteKeys` are the starred agent keys (`serverId:agentId`). A starred agent belongs to the
+ * Favorites section above these groups, so it is left out here: the star is a placement, not a
+ * badge, and a row that appears twice is a row the user has to read twice to find it.
+ *
  * Running agents sort by id, not by activity. Their activity updates constantly, and a list that
  * reorders under the pointer is worse than one whose order is arbitrary but fixed; the id is the
  * only stable key an agent has. Every other bucket keeps newest-activity-first, because there the
@@ -37,9 +42,14 @@ export function selectRecentAgents(agents: readonly AggregatedAgent[]): Aggregat
 export function buildRecentAgentGroups(
   agents: readonly AggregatedAgent[],
   t: TFunction,
+  favoriteKeys: readonly string[] = [],
 ): RecentAgentGroup[] {
+  const favoriteKeySet = new Set(favoriteKeys);
   const buckets = new Map<SidebarStateBucket, AggregatedAgent[]>();
   for (const agent of selectRecentAgents(agents)) {
+    if (favoriteKeySet.has(favoriteAgentKey(agent))) {
+      continue;
+    }
     const bucket = deriveSidebarStateBucket({
       status: agent.status,
       requiresAttention: Boolean(agent.requiresAttention),

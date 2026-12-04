@@ -116,6 +116,8 @@ function LatexMathInlineRenderer({
   capabilities,
 }: RendererProps) {
   const content = extractNodeText(node);
+  const CustomMath = capabilities.renderers?.math;
+  if (CustomMath) return <CustomMath tex={content} display={false} />;
 
   return (
     <KaTeXRenderer

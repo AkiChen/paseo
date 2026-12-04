@@ -20,9 +20,17 @@ export interface BlockquoteRendererProps {
   children: ReactNode;
 }
 
+/** Paseo: one formula, inline (`$…$`) or display (`$$…$$`). */
+export interface MathRendererProps {
+  /** The LaTeX source, without its delimiters. */
+  tex: string;
+  display: boolean;
+}
+
 /** Custom web components. Overrides own their styling and interactions. */
 export interface MarkdownRenderers {
   blockquote?: ComponentType<BlockquoteRendererProps>;
   codeBlock?: ComponentType<CodeBlockRendererProps>;
   link?: ComponentType<LinkRendererProps>;
+  math?: ComponentType<MathRendererProps>;
 }

@@ -126,6 +126,7 @@ const DEV_BUILD_LABEL = process.env.EXPO_PUBLIC_PASEO_DEV_BUILD_LABEL?.trim() ||
 interface SidebarSharedProps {
   theme: SidebarTheme;
   workspaceGroups: SidebarWorkspaceGroup[];
+  favoriteWorkspaces: SidebarWorkspaceEntry[];
   projectIconTargets: SidebarProjectIconTarget[];
   pinnedGroups: PinnedSidebarGroups;
   projects: SidebarProjectEntry[];
@@ -196,6 +197,7 @@ export const LeftSidebar = memo(function LeftSidebar({
     isRevalidating,
     refreshAll,
     workspaceGroups,
+    favoriteWorkspaces,
     projectIconTargets,
     pinnedGroups,
     collapsedProjectKeys,
@@ -258,6 +260,7 @@ export const LeftSidebar = memo(function LeftSidebar({
   const sharedProps = {
     theme,
     workspaceGroups,
+    favoriteWorkspaces,
     projectIconTargets,
     pinnedGroups,
     projects,
@@ -580,6 +583,7 @@ function MobileSidebar({
   active,
   theme,
   workspaceGroups,
+  favoriteWorkspaces,
   projectIconTargets,
   pinnedGroups,
   projects,
@@ -656,6 +660,7 @@ function MobileSidebar({
         shortcutIndexByWorkspaceKey={shortcutIndexByWorkspaceKey}
         groupMode={groupMode}
         workspaceGroups={workspaceGroups}
+        favoriteWorkspaces={favoriteWorkspaces}
         projectIconTargets={projectIconTargets}
         pinnedGroups={pinnedGroups}
         projects={projects}
@@ -750,6 +755,7 @@ function SidebarNavScroll({ closeGestureRef, windowContent, children }: SidebarN
 function DesktopSidebar({
   theme,
   workspaceGroups,
+  favoriteWorkspaces,
   projectIconTargets,
   pinnedGroups,
   projects,
@@ -894,6 +900,7 @@ function DesktopSidebar({
         shortcutIndexByWorkspaceKey={shortcutIndexByWorkspaceKey}
         groupMode={groupMode}
         workspaceGroups={workspaceGroups}
+        favoriteWorkspaces={favoriteWorkspaces}
         projectIconTargets={projectIconTargets}
         pinnedGroups={pinnedGroups}
         projects={projects}
