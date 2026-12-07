@@ -243,6 +243,8 @@ Switches and segmented controls also sit in the trailing slot. A row that both n
 
 Selected state on rows in a desktop list+detail uses `surfaceSidebarHover` as the background (`packages/app/src/screens/projects-screen.tsx`). Selected state on rows in the sidebar list uses `surface2` (`packages/app/src/components/agent-list.tsx:563-571`).
 
+The sidebar's workspace rows and its Agents rows both mark the open item with `surfaceSidebarSelected`, and both carry `aria-selected`. A selected row wins over hover, and the pressed fill wins over both (`packages/app/src/components/sidebar/sidebar-row-backdrop.ts`).
+
 ---
 
 ## 13. Status pills and badges

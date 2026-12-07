@@ -21,6 +21,7 @@ import { useCompactTimeAgo } from "@/hooks/use-time-ago";
 import { useDeleteAgent, type DeleteAgentInput } from "@/hooks/use-delete-agent";
 import { useHosts } from "@/runtime/host-runtime";
 import { useHostProjects } from "@/projects/host-projects";
+import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceFields } from "@/stores/session-store-hooks";
 import {
   favoriteAgentKey,
@@ -131,6 +132,14 @@ export function SidebarRecentAgentsList({
     (state) => state.toggleFavoritesCollapsed,
   );
   const activeWorkspaceSelection = useActiveWorkspaceSelection();
+  // The workspace screen publishes its focused pane's agent per host, so the row of the agent
+  // behind the active tab can paint the same selected state the workspace rows do.
+  const activeServerId = activeWorkspaceSelection?.serverId ?? null;
+  const focusedAgentId = useSessionStore((state) =>
+    activeServerId ? (state.sessions[activeServerId]?.focusedAgentId ?? null) : null,
+  );
+  const selectedAgentKey =
+    activeServerId && focusedAgentId ? `${activeServerId}:${focusedAgentId}` : null;
   const [favoritesExpanded, setFavoritesExpanded] = useState(false);
   const toggleFavoritesExpanded = useCallback(
     () => setFavoritesExpanded((current) => !current),
@@ -199,6 +208,7 @@ export function SidebarRecentAgentsList({
                   onDelete={deleteAgent}
                   onBeforeNavigate={onBeforeNavigate}
                   isFavorite
+                  isSelected={selectedAgentKey === `${agent.serverId}:${agent.id}`}
                   onToggleFavorite={toggleFavoriteAgent}
                 />
               ))}
@@ -223,6 +233,7 @@ export function SidebarRecentAgentsList({
               onDelete={deleteAgent}
               onBeforeNavigate={onBeforeNavigate}
               isFavorite={favoriteAgentIdSet.has(favoriteAgentKey(agent))}
+              isSelected={selectedAgentKey === `${agent.serverId}:${agent.id}`}
               onToggleFavorite={toggleFavoriteAgent}
             />
           ))}
@@ -267,6 +278,7 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
   onDelete,
   onBeforeNavigate,
   isFavorite = false,
+  isSelected = false,
   onToggleFavorite,
 }: {
   agent: AggregatedAgent;
@@ -275,6 +287,8 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
   onDelete: (input: DeleteAgentInput) => Promise<void>;
   onBeforeNavigate?: () => void;
   isFavorite?: boolean;
+  /** This agent is the one behind the active workspace tab, so the row paints the selected state. */
+  isSelected?: boolean;
   onToggleFavorite?: (agentKey: string) => void;
 }) {
   const { t } = useTranslation();
@@ -354,13 +368,15 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
     }
   }, [onDelete, t, target, title]);
 
+  const accessibilityState = useMemo(() => ({ selected: isSelected }), [isSelected]);
   const rowStyle = useCallback(
     ({ hovered, pressed }: { hovered: boolean; pressed: boolean }) => [
       styles.row,
       hovered && styles.rowHovered,
+      isSelected && styles.rowSelected,
       pressed && styles.rowPressed,
     ],
-    [],
+    [isSelected],
   );
 
   return (
@@ -368,6 +384,8 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
       <ContextMenuTrigger
         accessibilityRole="button"
         accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+        accessibilityState={accessibilityState}
+        aria-selected={isSelected}
         onPress={handlePress}
         style={rowStyle}
         testID={`sidebar-recent-agent-${agent.serverId}-${agent.id}`}
@@ -494,6 +512,9 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[2],
     borderRadius: theme.borderRadius.lg,
     userSelect: "none",
+  },
+  rowSelected: {
+    backgroundColor: theme.colors.surfaceSidebarSelected,
   },
   rowHovered: {
     backgroundColor: theme.colors.surfaceSidebarHover,
