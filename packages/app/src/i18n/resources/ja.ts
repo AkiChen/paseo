@@ -728,6 +728,7 @@ export const ja: TranslationResources = {
       },
       actions: {
         newTab: "新しいタブ",
+        searchTabs: "開いているタブを検索",
         newAgent: "新しいエージェント",
         newTerminal: "新しいターミナル",
         preparingTerminal: "ターミナルタブを準備中",

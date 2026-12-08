@@ -95,6 +95,10 @@ import {
   useHorizontalScrollBoundary,
 } from "@/components/ui/horizontal-scroll-boundary";
 import { useSessionStore } from "@/stores/session-store";
+import {
+  WorkspaceTabSwitcher,
+  WorkspaceTabSwitcherContext,
+} from "@/screens/workspace/workspace-tab-switcher";
 
 const DROPDOWN_WIDTH = 220;
 const DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH = 36;
@@ -1110,6 +1114,7 @@ function ResolvedWorkspaceDesktopTabsRow({
   const newTabKeys = useShortcutKeys("workspace-tab-new");
   const [tabsContainerWidth, setTabsContainerWidth] = useState<number>(0);
   const tabsScrollRef = useRef<ScrollView>(null);
+  const showTabSwitcher = Boolean(useContext(WorkspaceTabSwitcherContext)?.tabs.size);
   const [exitFocusModeWidth, setExitFocusModeWidth] = useState<number>(0);
   const tabScrollBoundary = useHorizontalScrollBoundary();
   const measurementCache = useContext(TabMeasurementCache);
@@ -1135,6 +1140,7 @@ function ResolvedWorkspaceDesktopTabsRow({
       actionsReservedWidth: Math.max(
         0,
         DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
+          (showTabSwitcher ? smallIconButtonChromeFrameSize(false) : 0) +
           (focusModeEnabled ? exitFocusModeWidth : 0) +
           (showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
           (showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
@@ -1148,7 +1154,13 @@ function ResolvedWorkspaceDesktopTabsRow({
       tabHorizontalPadding: TAB_CHIP_HORIZONTAL_PADDING,
       closeButtonWidth: TAB_CLOSE_BUTTON_RESERVED_WIDTH,
     }),
-    [exitFocusModeWidth, focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions],
+    [
+      exitFocusModeWidth,
+      focusModeEnabled,
+      showPaneMaximizeAction,
+      showPaneSplitActions,
+      showTabSwitcher,
+    ],
   );
 
   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
@@ -1283,6 +1295,25 @@ function ResolvedWorkspaceDesktopTabsRow({
     if (!layout.requiresHorizontalScrollFallback) {
       tabsScrollRef.current?.scrollTo({ x: 0, animated: false });
     }
+  }, [layout.requiresHorizontalScrollFallback]);
+
+  useEffect(() => {
+    if (!isWeb || !layout.requiresHorizontalScrollFallback) return;
+    const node: unknown = tabsScrollRef.current?.getScrollableNode();
+    if (!(node instanceof HTMLElement)) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      // Preserve native horizontal trackpad gestures and pinch-to-zoom.
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      if (node.scrollWidth <= node.clientWidth) return;
+      let scale = 1;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) scale = 16;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) scale = node.clientWidth;
+      event.preventDefault();
+      node.scrollLeft += event.deltaY * scale;
+    };
+    node.addEventListener("wheel", handleWheel, { passive: false });
+    return () => node.removeEventListener("wheel", handleWheel);
   }, [layout.requiresHorizontalScrollFallback]);
 
   const handleDragEnd = useCallback(
@@ -1472,6 +1503,7 @@ function ResolvedWorkspaceDesktopTabsRow({
           rightStyle={tabScrollBoundary.rightShadeStyle}
         />
       </View>
+      <WorkspaceTabSwitcher serverId={normalizedServerId} workspaceId={normalizedWorkspaceId} />
       <WorkspacePaneToolbarActions
         panePanelKinds={panePanelKinds}
         host={host}

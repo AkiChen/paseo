@@ -717,6 +717,7 @@ export const en = {
       },
       actions: {
         newTab: "New tab",
+        searchTabs: "Search open tabs",
         newAgent: "New agent",
         newTerminal: "New terminal",
         preparingTerminal: "Preparing terminal tab",

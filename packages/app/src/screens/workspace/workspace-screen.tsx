@@ -157,6 +157,7 @@ import {
   useWorkspaceNewTabKeyboardAction,
   type WorkspaceDesktopTabRowItem,
 } from "@/screens/workspace/workspace-desktop-tabs-row";
+import { WorkspaceTabSwitcherContext } from "@/screens/workspace/workspace-tab-switcher";
 import { useDesktopBrowserNewTabRequests } from "@/desktop/browser/new-tab-requests";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import { useWorkspaceExplorerControls } from "@/screens/workspace/workspace-explorer-toggle";
@@ -3811,6 +3812,21 @@ function WorkspaceScreenContent({
     },
   );
 
+  const tabSwitcher = useMemo(
+    () => ({
+      tabs: allTabDescriptorsById,
+      activeTabId,
+      navigateToTab: navigateToTabId,
+    }),
+    [activeTabId, allTabDescriptorsById, navigateToTabId],
+  );
+  const workspaceColumns = (
+    <WorkspaceTabSwitcherContext.Provider value={tabSwitcher}>
+      {explorerControls.titlebarAction}
+      {workspaceCenterColumn}
+      {sharedExplorer}
+    </WorkspaceTabSwitcherContext.Provider>
+  );
   const renderedWorkspaceScreen = (
     <RenderProfile id="WorkspaceScreenContent">
       <View style={containerStyle}>
@@ -3837,9 +3853,7 @@ function WorkspaceScreenContent({
               onReorderTabsInPane={handleReorderTabsInPane}
               onSplitPane={handleSplitPane}
             >
-              {explorerControls.titlebarAction}
-              {workspaceCenterColumn}
-              {sharedExplorer}
+              {workspaceColumns}
             </WorkspaceTabDragScope>
           </FloatingPanelPortalHostNameProvider>
           <FloatingPanelPortalHost name={workspaceFloatingPanelPortalHostName} />

@@ -728,6 +728,7 @@ export const es: TranslationResources = {
       },
       actions: {
         newTab: "Nueva pestaña",
+        searchTabs: "Buscar en las pestañas abiertas",
         newAgent: "Nuevo agente",
         newTerminal: "Nueva terminal",
         preparingTerminal: "Preparando la pestaña del terminal",

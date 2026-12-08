@@ -718,6 +718,7 @@ export const ar: TranslationResources = {
       },
       actions: {
         newTab: "علامة تبويب جديدة",
+        searchTabs: "البحث في علامات التبويب المفتوحة",
         newAgent: "وكيل جديد",
         newTerminal: "محطة جديدة",
         preparingTerminal: "إعداد علامة التبويب المحطة الطرفية",

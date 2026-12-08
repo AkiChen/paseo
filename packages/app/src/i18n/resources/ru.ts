@@ -729,6 +729,7 @@ export const ru: TranslationResources = {
       },
       actions: {
         newTab: "Новая вкладка",
+        searchTabs: "Поиск по открытым вкладкам",
         newAgent: "Новый агент",
         newTerminal: "Новый терминал",
         preparingTerminal: "Подготовка вкладки терминала",

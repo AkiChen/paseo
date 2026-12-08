@@ -725,6 +725,7 @@ export const fr: TranslationResources = {
       },
       actions: {
         newTab: "Nouvel onglet",
+        searchTabs: "Rechercher dans les onglets ouverts",
         newAgent: "Nouvel agent",
         newTerminal: "Nouveau terminal",
         preparingTerminal: "Préparation de l’onglet de terminal…",

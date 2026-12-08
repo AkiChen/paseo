@@ -720,6 +720,7 @@ export const ko: TranslationResources = {
       },
       actions: {
         newTab: "새 탭",
+        searchTabs: "열린 탭 검색",
         newAgent: "새 에이전트",
         newTerminal: "새 터미널",
         preparingTerminal: "터미널 탭 준비 중",

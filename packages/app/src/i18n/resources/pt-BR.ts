@@ -726,6 +726,7 @@ export const ptBR: TranslationResources = {
       },
       actions: {
         newTab: "Nova aba",
+        searchTabs: "Buscar nas abas abertas",
         newAgent: "Novo agente",
         newTerminal: "Novo terminal",
         preparingTerminal: "Preparando aba de terminal",
