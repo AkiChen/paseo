@@ -9619,10 +9619,13 @@ export class Session {
     boundarySeq: number,
   ): string | null {
     for (const row of rows) {
-      if (row.seqStart <= boundarySeq) {
+      if (row.seqStart <= boundarySeq || row.item.type !== "user_message") {
         continue;
       }
-      if (row.item.type === "user_message" && row.item.messageId) {
+      // Submitted prompts keep their Paseo ID in the timeline. Only the provider
+      // echo has an ID the provider can use, and rejected prompts have no echo.
+      if (row.providerMessageId) return row.providerMessageId;
+      if (row.item.messageId && row.item.messageId !== row.item.clientMessageId) {
         return row.item.messageId;
       }
     }
@@ -9638,7 +9641,8 @@ export class Session {
     const stored = await this.agentStorage.get(agentId);
     if (stored && !stored.title && !stored.lastUserMessageAt) {
       const { provisionalTitle } = resolveCreateAgentTitles({ initialPrompt: text });
-      if (provisionalTitle) await this.agentManager.setTitle(agentId, provisionalTitle);
+      if (provisionalTitle)
+        await this.agentManager.setTitle(agentId, provisionalTitle, "provisional");
     }
   }
 

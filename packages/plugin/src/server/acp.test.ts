@@ -506,7 +506,10 @@ describe("runAcpProvider", () => {
       label: "Load",
       connector,
       acpOptions: { loadReplayQuietPeriodMs: 100 },
-    }).connect({ versions: [1], capabilities: ["prompt.message", "session.persistence"] });
+    }).connect({
+      versions: [1],
+      capabilities: ["prompt.message", "session.persistence", "session.title"],
+    });
     const events: ProviderEvent[] = [];
     connection.onEvent((event) => events.push(event));
     try {
@@ -521,8 +524,56 @@ describe("runAcpProvider", () => {
       ]);
       expect(outcome).toBe("ready");
       expect(events.filter((event) => event.type === "timeline.item")).toHaveLength(1);
+      expect(events.filter((event) => event.type === "session.title")).toEqual([
+        { type: "session.title", sessionId: "session-1", title: "Updated title" },
+      ]);
     } finally {
       clearInterval(stream);
+      await connection.close();
+    }
+  });
+
+  it("reads the saved Antigravity title when the prompt completes without a title notification", async () => {
+    const { connector } = connectorHarness({
+      capabilities: { sessionCapabilities: { list: {} } },
+      handleRequest(runtime, request) {
+        if (request.method !== "session/list") return false;
+        runtime.respond(request, {
+          sessions: [
+            { sessionId: "unrelated", cwd: process.cwd(), title: "Other session" },
+            { sessionId: "connector-session", cwd: process.cwd(), title: "核对视频转换帧数" },
+          ],
+        });
+        return true;
+      },
+    });
+    const connection = await runAcpProvider({
+      id: "antigravity",
+      label: "Antigravity",
+      connector,
+    }).connect({ versions: [1], capabilities: ["prompt.message", "session.title"] });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send(openInput());
+      await waitForEvent(events, (event) => event.type === "session.ready");
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "session-1",
+        prompt: {
+          clientMessageId: "first-message",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "请核对帧数" }] },
+        },
+      });
+      await expect(
+        waitForEvent(events, (event) => event.type === "session.title"),
+      ).resolves.toEqual({
+        type: "session.title",
+        sessionId: "session-1",
+        title: "核对视频转换帧数",
+      });
+    } finally {
       await connection.close();
     }
   });

@@ -90,6 +90,10 @@
         "git": {
           "type": "object",
           "properties": {
+            "backgroundFetch": {
+              "description": "Run periodic Git fetches until a fetch fails. Defaults to false. The first observation of a repository still fetches once. Changes require a daemon restart.",
+              "type": "boolean"
+            },
             "maxProcessesPerSecond": {
               "type": "integer",
               "exclusiveMinimum": 0,
@@ -253,6 +257,18 @@
             "password": {
               "type": "string",
               "pattern": "^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "fileAccess": {
+          "type": "object",
+          "properties": {
+            "allowedRoots": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false

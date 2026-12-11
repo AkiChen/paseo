@@ -128,6 +128,83 @@ function createBinaryMessageHandler(
   };
 }
 
+test("native forks use the provider message ID after the selected reply", async () => {
+  const agentId = "11111111-1111-4111-8111-111111111111";
+  const forkedAgentId = "22222222-2222-4222-8222-222222222222";
+  const forkSession = vi.fn(async (options: { truncateFromUserMessageId: string | null }) => {
+    const { truncateFromUserMessageId } = options;
+    if (truncateFromUserMessageId !== "codex-next-prompt") {
+      throw new Error(`Codex could not find user message ${truncateFromUserMessageId}`);
+    }
+    return { provider: "codex", sessionId: "forked-thread" };
+  });
+  const messages: SessionOutboundMessage[] = [];
+  const session = createSessionForTest({
+    messages,
+    agentManager: {
+      waitForAgentClose: vi.fn(async () => {}),
+      getAgent: vi.fn(() => ({
+        id: agentId,
+        provider: "codex",
+        capabilities: { supportsSessionFork: true },
+        activeForegroundTurnId: null,
+        session: { forkSession },
+      })),
+      fetchTimeline: vi.fn((id: string) => ({
+        epoch: "timeline",
+        rows:
+          id === agentId
+            ? [
+                {
+                  seqStart: 1,
+                  seqEnd: 1,
+                  item: { type: "assistant_message", text: "First answer", messageId: "answer" },
+                },
+                {
+                  seqStart: 2,
+                  seqEnd: 2,
+                  item: {
+                    type: "user_message",
+                    text: "Rejected prompt",
+                    messageId: "msg_rejected",
+                    clientMessageId: "msg_rejected",
+                  },
+                },
+                {
+                  seqStart: 3,
+                  seqEnd: 3,
+                  providerMessageId: "codex-next-prompt",
+                  item: {
+                    type: "user_message",
+                    text: "Next prompt",
+                    messageId: "msg_next",
+                    clientMessageId: "msg_next",
+                  },
+                },
+              ]
+            : [{ seqStart: 1, seqEnd: 1 }],
+      })),
+      resumeAgentFromPersistence: vi.fn(async () => ({ id: forkedAgentId, provider: "codex" })),
+      hydrateTimelineFromProvider: vi.fn(async () => {}),
+    },
+  });
+
+  await session.handleMessage({
+    type: "agent.fork_session.request",
+    requestId: "fork-request",
+    agentId,
+    boundaryMessageId: "answer",
+  });
+
+  expect(findByType(messages, "agent.fork_session.response")?.payload).toEqual({
+    requestId: "fork-request",
+    agentId,
+    forkedAgentId,
+    sessionId: "forked-thread",
+    error: null,
+  });
+});
+
 test("interruptAgentIfRunning rejects when graceful cancellation is refused", async () => {
   const agentId = "11111111-1111-4111-8111-111111111111";
   const session = createSessionForTest({

@@ -279,6 +279,34 @@ function eventsOfType(events: AgentStreamEvent[], type: AgentStreamEvent["type"]
   return events.filter((event) => event.type === type);
 }
 
+test("publishes plugin session titles as live state without adding them to chat history", async () => {
+  const harness = createProviderHarness({ capabilities: [...CAPABILITIES, "session.title"] });
+  const registry = new PluginAgentClientRegistry(createTestLogger());
+  registry.replace([harness.registration]);
+  const client = registry.clients()[harness.registration.id]!;
+  const session = await client.createSession({ provider: client.provider, cwd: process.cwd() });
+  const opened = harness.inputs.find((input) => input.type === "session.open");
+  if (!opened) throw new Error("Missing session open");
+  const events: AgentStreamEvent[] = [];
+  const unsubscribe = session.subscribe((event) => events.push(event));
+  try {
+    harness.emit({ type: "session.title", sessionId: opened.sessionId, title: "核对视频转换帧数" });
+    expect(await session.readConversationTitle?.()).toBe("核对视频转换帧数");
+    expect(events).toContainEqual({
+      type: "title_updated",
+      provider: client.provider,
+      title: "核对视频转换帧数",
+    });
+    const history: AgentStreamEvent[] = [];
+    for await (const event of session.streamHistory()) history.push(event);
+    expect(eventsOfType(history, "title_updated")).toEqual([]);
+  } finally {
+    unsubscribe();
+    await session.close();
+    await registry.shutdown();
+  }
+});
+
 test("preserves skills in a plugin session's command list", async () => {
   const harness = createProviderHarness();
   const registry = new PluginAgentClientRegistry(createTestLogger());

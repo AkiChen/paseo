@@ -289,6 +289,12 @@ export const PersistedConfigSchema = z
           .optional(),
         git: z
           .object({
+            backgroundFetch: z
+              .boolean()
+              .optional()
+              .describe(
+                "Run periodic Git fetches until a fetch fails. Defaults to false. The first observation of a repository still fetches once. Changes require a daemon restart.",
+              ),
             maxProcessesPerSecond: z.number().int().positive().optional(),
             maxProcessConcurrency: z.number().int().positive().optional(),
           })

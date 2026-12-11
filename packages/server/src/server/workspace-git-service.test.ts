@@ -319,7 +319,7 @@ function buildDefaultTestServiceDeps() {
 
 // Registering a workspace reads the checkout twice: once at start and once
 // when observation setup establishes watcher coverage.
-function createService(options?: CreateServiceTestOptions) {
+function createService(options?: CreateServiceTestOptions, backgroundFetch = true) {
   const deps = { ...buildDefaultTestServiceDeps(), ...options };
   deps.getCheckoutWorktreeState =
     options?.getCheckoutWorktreeState ??
@@ -336,6 +336,7 @@ function createService(options?: CreateServiceTestOptions) {
   return new WorkspaceGitServiceImpl({
     logger: createLogger() as unknown as pino.Logger,
     paseoHome: "/tmp/paseo-test",
+    backgroundFetch,
     deps,
   });
 }
@@ -1211,6 +1212,62 @@ describe("WorkspaceGitServiceImpl", () => {
 
     subscription.unsubscribe();
     service.dispose();
+  });
+
+  test("with periodic fetch disabled, fetches once and refreshes Git status after file edits", async () => {
+    const workspace = await mkdtemp(join(os.tmpdir(), "paseo-workspace-git-"));
+    await mkdir(join(workspace, ".git"));
+    const git = createFolderBackedGit();
+    const service = createService(git.deps, false);
+    const listener = vi.fn();
+    const subscription = service.registerWorkspace({ cwd: workspace }, listener);
+
+    try {
+      await waitForObservationToSettle(service, 1);
+      await waitForRefreshesToSettle(service);
+      expect(git.deps.runGitFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2 * BACKGROUND_GIT_FETCH_INTERVAL_MS);
+      expect(git.deps.runGitFetch).toHaveBeenCalledTimes(1);
+
+      git.deps.getCheckoutWorktreeState.mockResolvedValue({
+        isDirty: true,
+        diffStat: { additions: 3, deletions: 0 },
+      });
+      git.watchCallbackFor(workspace)(null, [{ path: join(workspace, "file.ts"), type: "update" }]);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(listener).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          git: expect.objectContaining({ isDirty: true, diffStat: { additions: 3, deletions: 0 } }),
+        }),
+      );
+    } finally {
+      subscription.unsubscribe();
+      await service.dispose();
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test.each([1, 2])("periodic fetch stops if attempt %i fails", async (failedAttempt) => {
+    const error = new Error("fetch timed out");
+    const runGitFetch = vi.fn().mockResolvedValue({ changes: [], error: null });
+    if (failedAttempt === 1) {
+      runGitFetch.mockResolvedValueOnce({ changes: [], error });
+    } else {
+      runGitFetch.mockResolvedValueOnce({ changes: [], error: null }).mockRejectedValueOnce(error);
+    }
+    const service = createService({ runGitFetch });
+    const subscription = service.registerWorkspace({ cwd: REPO_CWD }, vi.fn());
+
+    try {
+      await waitForObservationToSettle(service, 1);
+      expect(runGitFetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(3 * BACKGROUND_GIT_FETCH_INTERVAL_MS);
+      expect(runGitFetch).toHaveBeenCalledTimes(failedAttempt);
+    } finally {
+      subscription.unsubscribe();
+      await service.dispose();
+    }
   });
 
   test("repo-level fetch intervals are shared for workspaces in the same repo", async () => {

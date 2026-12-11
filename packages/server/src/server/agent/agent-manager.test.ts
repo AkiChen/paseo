@@ -548,6 +548,76 @@ class TestAgentSession implements AgentSession {
   async close(): Promise<void> {}
 }
 
+test.each(["native", "generated", "manual", "retry"] as const)(
+  "Codex conversations keep the correct %s title",
+  async (source) => {
+    const cwd = mkdtempSync(join(tmpdir(), "paseo-codex-title-"));
+    const registry = new AgentStorage(join(cwd, "agents"), logger);
+    const prompt = "请检查视频转换后的文件路径";
+    const generationStarted = deferred<void>();
+    const generated = deferred<string>();
+    const generateConversationTitle = vi.fn(async () => {
+      generationStarted.resolve();
+      return source === "manual" ? generated.promise : "核验视频转换路径";
+    });
+    if (source === "retry") {
+      generateConversationTitle.mockRejectedValueOnce(new Error("Title generation timed out"));
+    }
+    const client = new (class extends TestAgentClient {
+      override async createSession(config: AgentSessionConfig): Promise<AgentSession> {
+        return Object.assign(new TestAgentSession(config), {
+          readConversationTitle: async () => (source === "native" ? "Codex 视频路径核验" : null),
+          generateConversationTitle,
+        });
+      }
+    })();
+    const manager = new AgentManager({ clients: { codex: client }, registry, logger });
+    const agent = await manager.createAgent({ provider: "codex", cwd }, undefined, {
+      workspaceId: undefined,
+      initialTitle: prompt,
+    });
+    try {
+      await manager.runAgent(agent.id, prompt, { clientMessageId: "prompt-1" });
+      if (source === "manual") {
+        await generationStarted.promise;
+        // Even an explicit rename to the same characters takes precedence.
+        await manager.setTitle(agent.id, prompt);
+        generated.resolve("核验视频转换路径");
+      }
+      await manager.flush();
+      if (source === "retry") {
+        expect(await registry.get(agent.id)).toMatchObject({
+          title: prompt,
+          titleSource: "attempted",
+        });
+      }
+      await manager.runAgent(agent.id, "继续核对", { clientMessageId: "prompt-2" });
+      await manager.flush();
+      const titles = {
+        native: "Codex 视频路径核验",
+        generated: "核验视频转换路径",
+        manual: prompt,
+        retry: "核验视频转换路径",
+      };
+      expect(await registry.get(agent.id)).toMatchObject({
+        title: titles[source],
+        titleSource: source === "retry" ? "generated" : source,
+      });
+      const expectedCalls = {
+        native: [],
+        generated: [[prompt]],
+        manual: [[prompt]],
+        retry: [[prompt], [prompt]],
+      };
+      expect(generateConversationTitle.mock.calls).toEqual(expectedCalls[source]);
+    } finally {
+      generated.resolve("");
+      await manager.closeAgent(agent.id);
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  },
+);
+
 class ResumeTrackingTestAgentClient extends TestAgentClient {
   private readonly retryStarted = deferred<void>();
 

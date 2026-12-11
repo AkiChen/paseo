@@ -956,6 +956,7 @@ export class AgentManager {
   private readonly durableTimelineStore?: AgentTimelineStore;
   private readonly previousStatuses = new Map<string, AgentLifecycleStatus>();
   private readonly backgroundTasks = new Set<Promise<void>>();
+  private readonly conversationTitleTasks = new Map<string, Promise<void>>();
   private readonly agentRegistrationTasks = new Set<Promise<void>>();
   private readonly inFlightAgentCloses = new Map<string, Promise<void>>();
   private readonly historySessions = new WeakSet<AgentSession>();
@@ -1135,7 +1136,7 @@ export class AgentManager {
     const agent = this.requireAgent(agentId);
     return {
       workspaceId: agent.workspaceId ?? null,
-      title: await this.resolveInitialPersistedTitle(agentId, agent.config, null),
+      title: (await this.resolveInitialPersistedTitle(agentId, agent.config, null)).title,
       background: agent.background === true,
       ...agentEntityData(agent),
     };
@@ -2152,7 +2153,7 @@ export class AgentManager {
         reason: "refresh",
         purpose: "interactive",
         workspaceId: existing.workspaceId,
-        title: await this.resolveInitialPersistedTitle(agentId, existing.config, null),
+        title: (await this.resolveInitialPersistedTitle(agentId, existing.config, null)).title,
         background: existing.background,
         labels: existing.labels,
         metadata: existing.metadata,
@@ -2914,7 +2915,11 @@ export class AgentManager {
     }
   }
 
-  async setTitle(agentId: string, title: string): Promise<void> {
+  async setTitle(
+    agentId: string,
+    title: string,
+    source: "manual" | "provisional" = "manual",
+  ): Promise<void> {
     const agent = this.requireAgent(agentId);
     const normalizedTitle = title.trim();
     if (!normalizedTitle) {
@@ -2927,9 +2932,104 @@ export class AgentManager {
     ) {
       return;
     }
-    this.touchUpdatedAt(agent);
-    await this.persistSnapshot(agent, { title: normalizedTitle });
+    if (source === "provisional") {
+      await this.registry?.setProvisionalTitle(agentId, normalizedTitle);
+    } else {
+      this.touchUpdatedAt(agent);
+      await this.persistSnapshot(agent, { title: normalizedTitle, titleSource: "manual" });
+    }
     this.emitState(agent, { persist: false });
+  }
+
+  private scheduleConversationTitle(agent: ActiveManagedAgent, allowGeneration: boolean): void {
+    if (
+      agent.internal ||
+      agent.background ||
+      !this.registry ||
+      !agent.session.readConversationTitle ||
+      (!allowGeneration && (!agent.persistence || !agent.historyPrimed))
+    )
+      return;
+    const task = (this.conversationTitleTasks.get(agent.id) ?? Promise.resolve())
+      .then(() => this.refreshConversationTitle(agent, allowGeneration))
+      .catch((err) =>
+        this.logger.warn({ err, agentId: agent.id }, "Failed to update Codex conversation title"),
+      )
+      .finally(() => {
+        if (this.conversationTitleTasks.get(agent.id) === task)
+          this.conversationTitleTasks.delete(agent.id);
+      });
+    this.conversationTitleTasks.set(agent.id, task);
+    this.trackBackgroundTask(task);
+  }
+
+  private async refreshConversationTitle(
+    agent: ActiveManagedAgent,
+    allowGeneration: boolean,
+  ): Promise<void> {
+    const storage = this.requireRegistry();
+    const record = await storage.get(agent.id);
+    if (
+      this.agents.get(agent.id) !== agent ||
+      !record ||
+      record.archivedAt ||
+      record.titleSource === "manual"
+    )
+      return;
+
+    const firstPrompt = this.timelineStore
+      .getRows(agent.id)
+      .find((row) => row.item.type === "user_message" && row.item.text.trim())?.item;
+    const prompt = firstPrompt?.type === "user_message" ? firstPrompt.text : null;
+    const provisionalTitle = resolveCreateAgentTitles({ initialPrompt: prompt }).provisionalTitle;
+    // Legacy records have no source marker. A title different from the initial
+    // prompt was already chosen by someone, so leave it alone.
+    if (!record.titleSource && record.title && record.title !== provisionalTitle) return;
+
+    const nativeTitle = await agent.session.readConversationTitle?.();
+    if (this.agents.get(agent.id) !== agent) return;
+    if (nativeTitle) {
+      await this.applyConversationTitle(agent, record, nativeTitle, "native");
+      return;
+    }
+    if (allowGeneration && (!record.titleSource || record.titleSource === "attempted") && prompt) {
+      await this.generateConversationTitle(agent, record, prompt);
+    }
+  }
+
+  private async generateConversationTitle(
+    agent: ActiveManagedAgent,
+    record: StoredAgentRecord,
+    prompt: string,
+  ): Promise<void> {
+    if (!agent.session.generateConversationTitle || !this.acceptingAgentRegistrations) return;
+    const storage = this.requireRegistry();
+    if (!(await storage.updateAutomaticTitle(record, { titleSource: "attempted" }))) return;
+    if (this.agents.get(agent.id) !== agent || !this.acceptingAgentRegistrations) return;
+    const generatedTitle = await agent.session.generateConversationTitle(prompt);
+    if (this.agents.get(agent.id) !== agent || !generatedTitle) return;
+    const latestNativeTitle = await agent.session.readConversationTitle?.();
+    await this.applyConversationTitle(
+      agent,
+      { ...record, titleSource: "attempted" },
+      latestNativeTitle ?? generatedTitle,
+      latestNativeTitle ? "native" : "generated",
+    );
+  }
+
+  private async applyConversationTitle(
+    agent: ActiveManagedAgent,
+    record: StoredAgentRecord,
+    title: string,
+    titleSource: "native" | "generated",
+  ): Promise<void> {
+    if (
+      this.agents.get(agent.id) === agent &&
+      (record.title !== title || record.titleSource !== titleSource) &&
+      (await this.requireRegistry().updateAutomaticTitle(record, { title, titleSource }))
+    ) {
+      this.emitState(agent, { persist: false });
+    }
   }
 
   /**
@@ -2941,6 +3041,10 @@ export class AgentManager {
     agent: ActiveManagedAgent,
     title: string | null,
   ): Promise<void> {
+    if (agent.session.readConversationTitle) {
+      this.scheduleConversationTitle(agent, false);
+      return;
+    }
     const normalizedTitle = title?.trim();
     if (!normalizedTitle) {
       return;
@@ -4399,7 +4503,9 @@ export class AgentManager {
     options?: HydrateTimelineOptions,
   ): Promise<void> {
     const agent = this.requireSessionAgent(agentId);
+    const wasPrimed = agent.historyPrimed;
     await this.hydrateTimelineFromLegacyProviderHistory(agent, options);
+    if (!wasPrimed) this.scheduleConversationTitle(agent, false);
   }
 
   /**
@@ -4813,6 +4919,7 @@ export class AgentManager {
         resolvedAgentId,
         config,
         options?.initialTitle ?? null,
+        options.restoring === true,
       );
 
       const now = new Date();
@@ -4866,9 +4973,7 @@ export class AgentManager {
       }
       await this.refreshRuntimeInfo(managed, { emit: false });
       this.assertAgentRegistrationActive(managed);
-      await this.persistSnapshot(managed, {
-        title: initialPersistedTitle,
-      });
+      await this.persistSnapshot(managed, initialPersistedTitle);
       this.assertAgentRegistrationActive(managed);
       if (!options?.publishWhenReady) {
         this.emitState(managed, { persist: false });
@@ -4889,6 +4994,7 @@ export class AgentManager {
       this.subscribeToSession(managed);
       await this.drainSessionEvents(managed.id);
       this.assertAgentRegistrationActive(managed);
+      this.scheduleConversationTitle(managed, false);
       return { ...managed };
     } catch (error) {
       if (!registered) {
@@ -5279,21 +5385,25 @@ export class AgentManager {
     agentId: string,
     config: AgentSessionConfig,
     fallbackTitle: string | null,
-  ): Promise<string | null> {
+    restoring = false,
+  ): Promise<{ title: string | null; titleSource?: StoredAgentRecord["titleSource"] }> {
     const existing = await this.registry?.get(agentId);
     if (existing) {
-      return existing.title ?? null;
+      return { title: existing.title ?? null };
     }
     const explicitTitle =
       typeof config.title === "string" && config.title.trim().length > 0
         ? config.title.trim()
         : null;
-    return explicitTitle ?? fallbackTitle;
+    return {
+      title: explicitTitle ?? fallbackTitle,
+      ...(explicitTitle && !restoring ? { titleSource: "manual" } : {}),
+    };
   }
 
   private async persistSnapshot(
     agent: ManagedAgent,
-    options?: { title?: string | null; internal?: boolean },
+    options?: Parameters<AgentStorage["applySnapshot"]>[1],
   ): Promise<void> {
     if (!this.registry) {
       return;
@@ -5802,6 +5912,7 @@ export class AgentManager {
           eventTurnId,
           isForegroundEvent,
           terminalDisposition,
+          options,
         });
         return undefined;
       case "turn_failed":
@@ -5926,6 +6037,7 @@ export class AgentManager {
     eventTurnId: string | undefined;
     isForegroundEvent: boolean;
     terminalDisposition: ActiveTurnTerminalDisposition;
+    options: HandleStreamEventOptions | undefined;
   }): void {
     const { agent, event, eventTurnId, isForegroundEvent, terminalDisposition } = params;
     this.logger.trace(
@@ -5940,6 +6052,8 @@ export class AgentManager {
       "agent.manager.turn.completed",
     );
     if (terminalDisposition === "stale") return;
+    if (isForegroundEvent && !params.options?.fromHistory)
+      this.scheduleConversationTitle(agent, true);
     if (event.usage) {
       agent.lastUsage = { ...agent.lastUsage, ...event.usage };
     }

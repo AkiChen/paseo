@@ -15,6 +15,7 @@ export const PROVIDER_CAPABILITIES = [
   "session.launch_wrap",
   "session.list",
   "session.metrics",
+  "session.title",
   "session.persistence",
   "session.revert.both",
   "session.revert.conversation",
@@ -758,6 +759,7 @@ export type ProviderEvent =
       metrics?: readonly ProviderMetric[];
     }
   | { type: "session.usage"; sessionId: string; turnId?: string; usage: ProviderUsage }
+  | { type: "session.title"; sessionId: string; title: string }
   | {
       type: "session.metrics";
       sessionId: string;
@@ -1623,6 +1625,7 @@ export const ProviderEventSchema: z.ZodType<ProviderEvent> = z.discriminatedUnio
       metrics: z.array(metricSchema),
     })
     .strip(),
+  z.object({ type: z.literal("session.title"), sessionId: idSchema, title: z.string() }).strip(),
   z
     .object({ type: z.literal("session.config"), sessionId: idSchema, config: configStateSchema })
     .strip(),

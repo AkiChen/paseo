@@ -213,6 +213,7 @@ function createService(
   return new WorkspaceGitServiceImpl({
     logger,
     paseoHome: "/tmp/paseo-home",
+    backgroundFetch: true,
     fileObserver,
     deps: {
       subscribe: watcher.subscribe,

@@ -1364,6 +1364,7 @@ function isTextSnapshotItem(
 }
 
 class PluginAgentSession implements AgentSession {
+  private conversationTitle: string | null = null;
   readonly initialTimeline: ImportedProviderSession["timeline"];
   private readonly listeners = new Set<(event: AgentStreamEvent) => void>();
   private readonly history = new PluginSessionHistory();
@@ -1518,6 +1519,11 @@ class PluginAgentSession implements AgentSession {
   subscribe(callback: (event: AgentStreamEvent) => void): () => void {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
+  }
+
+  get readConversationTitle(): (() => Promise<string | null>) | undefined {
+    if (!this.bridge.negotiatedCapabilities.includes("session.title")) return undefined;
+    return async () => this.conversationTitle;
   }
 
   async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
@@ -1711,6 +1717,11 @@ class PluginAgentSession implements AgentSession {
   }
 
   private accept(event: ProviderEvent, live: boolean): void {
+    if (event.type === "session.title") {
+      this.conversationTitle = event.title;
+      if (live) this.emit({ type: "title_updated", provider: this.provider, title: event.title });
+      return;
+    }
     const translated = this.translate(event);
     for (const next of translated) {
       this.history.push(next);

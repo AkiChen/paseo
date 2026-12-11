@@ -63,6 +63,7 @@ const ADAPTER_CAPABILITIES = [
   "prompt.message",
   "prompt.command",
   "session.configure",
+  "session.title",
   "permission",
   "request.cancel",
 ] as const;
@@ -396,6 +397,7 @@ async function openSession(
     env: input.config.env,
     wrap: input.config.wrap,
     emit: state.emit,
+    reportTitles: state.capabilities.includes("session.title"),
     onRetired: () => retireSession(state, input.sessionId),
   });
   try {
@@ -410,6 +412,7 @@ async function openSession(
       mutationLane: Promise.resolve(),
     });
     state.emit({ type: "session.ready", requestId: input.requestId, sessionId: input.sessionId });
+    if (input.persistence) runtime.refreshStoredTitle();
   } catch (error) {
     await runtime.close();
     throw error;
@@ -438,6 +441,7 @@ interface StartRuntimeOptions {
   cwd?: string;
   env: Readonly<Record<string, string>>;
   wrap?: readonly [string, ...string[]];
+  reportTitles?: boolean;
   /** Aborting it during startup closes the runtime and rejects with the abort reason. */
   signal?: AbortSignal;
   emit(event: ProviderEvent): void;
@@ -498,6 +502,8 @@ interface AcpToolCallState {
 }
 
 class AcpRuntime {
+  private currentTitle: string | null = null;
+  private titleLookup: Promise<void> | null = null;
   readonly connection: ClientSideConnection;
   agentCapabilities: AgentCapabilities = {};
   nativeSessionId = "";
@@ -1023,6 +1029,44 @@ class AcpRuntime {
       cursor = page.nextCursor ?? undefined;
     } while (cursor && sessions.length < wanted);
     return sessions.slice(0, wanted);
+  }
+
+  refreshStoredTitle(): void {
+    if (
+      this.options.options.id !== "antigravity" ||
+      !this.options.reportTitles ||
+      !this.nativeSessionId ||
+      this.currentTitle ||
+      this.titleLookup ||
+      !this.agentCapabilities.sessionCapabilities?.list
+    )
+      return;
+    const sessionId = this.nativeSessionId;
+    this.titleLookup = this.listSessions({ cwd: this.options.cwd })
+      .then((sessions) => {
+        if (this.nativeSessionId !== sessionId || this.currentTitle || this.closing)
+          return undefined;
+        return this.publishTitle(
+          sessions.find((session) => session.sessionId === sessionId)?.title,
+        );
+      })
+      .catch(() => {
+        /* Title lookup is optional. A later turn can try again. */
+      })
+      .finally(() => {
+        this.titleLookup = null;
+      });
+  }
+
+  private publishTitle(title: string | null | undefined): void {
+    const normalized = title?.trim();
+    if (!this.options.reportTitles || !normalized || normalized === this.currentTitle) return;
+    this.currentTitle = normalized;
+    this.emit({
+      type: "session.title",
+      sessionId: this.options.boundarySessionId,
+      title: normalized,
+    });
   }
 
   async drainNotifications(): Promise<void> {
@@ -1573,6 +1617,10 @@ class AcpRuntime {
   }
 
   private reduceStateUpdate(update: SessionUpdate, wireSeq: number): void {
+    if (update.sessionUpdate === "session_info_update") {
+      this.publishTitle(update.title);
+      return;
+    }
     if (update.sessionUpdate === "plan") {
       this.emit({
         type: "timeline.item",
@@ -1986,6 +2034,7 @@ class AcpRuntime {
       turnId,
       state,
     });
+    if (state === "completed") this.refreshStoredTitle();
   }
 
   private steerDeferredPrompt(input: Extract<ProviderInput, { type: "session.prompt" }>): void {
@@ -2324,7 +2373,8 @@ function isSessionStateUpdate(update: SessionUpdate): boolean {
     update.sessionUpdate === "available_commands_update" ||
     update.sessionUpdate === "config_option_update" ||
     update.sessionUpdate === "current_mode_update" ||
-    update.sessionUpdate === "usage_update"
+    update.sessionUpdate === "usage_update" ||
+    update.sessionUpdate === "session_info_update"
   );
 }
 

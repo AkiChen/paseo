@@ -290,6 +290,56 @@ describe("Codex file-change approvals", () => {
   });
 });
 
+test("reuses a stored Codex title and generates fallback titles in a separate ephemeral thread", async () => {
+  const source = createFakeCodexAppServer({
+    "thread/read": () => ({ thread: { id: "saved-thread", name: "  原生标题  " } }),
+  });
+  const helper = createFakeCodexAppServer();
+  const session = new CodexAppServerAgentSession(
+    createConfig({ cwd: process.cwd() }),
+    { sessionId: "saved-thread" },
+    createTestLogger(),
+    async () => source.child,
+  );
+  await session.connect();
+  try {
+    await expect(session.readConversationTitle()).resolves.toBe("原生标题");
+    expect(source.requests().find((request) => request.method === "thread/read")?.params).toEqual({
+      threadId: "saved-thread",
+      includeTurns: false,
+    });
+  } finally {
+    await session.close();
+  }
+
+  const fallback = new CodexAppServerAgentSession(
+    createConfig({ cwd: process.cwd() }),
+    null,
+    createTestLogger(),
+    async () => helper.child,
+  );
+  const generation = fallback.generateConversationTitle("/review 这批数据");
+  try {
+    const turn = await helper.waitForTurnStart();
+    helper.startsTurn({ threadId: "thread-1" });
+    helper.says({ threadId: "thread-1", itemId: "title", text: '{"title":"复核这批数据"}' });
+    helper.completeTurn();
+    await expect(generation).resolves.toBe("复核这批数据");
+    const start = helper.requests().find((request) => request.method === "thread/start");
+    expect(start?.params).toMatchObject({
+      ephemeral: true,
+      config: { approval_policy: "never", sandbox_mode: "read-only", web_search: "disabled" },
+    });
+    expect(turn).toMatchObject({
+      input: [{ type: "text", text: 'First message: "/review 这批数据"' }],
+      outputSchema: { type: "object", required: ["title"] },
+    });
+    helper.assertNoErrors();
+  } finally {
+    await fallback.close();
+  }
+});
+
 describe("Codex active-turn steering admission", () => {
   test("steers an accepted turn whose native id arrives after startTurn returns", async () => {
     const appServer = createFakeCodexAppServer({

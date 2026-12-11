@@ -19,6 +19,14 @@ describe("daemon Git process config", () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
 
+  test("loads the background fetch setting and defaults it to disabled", async () => {
+    const defaultHome = await createHome();
+    const enabledHome = await createHome({ daemon: { git: { backgroundFetch: true } } });
+
+    expect(loadConfig(defaultHome, { env: {} }).gitBackgroundFetch).toBe(false);
+    expect(loadConfig(enabledHome, { env: {} }).gitBackgroundFetch).toBe(true);
+  });
+
   test("defaults the global process limits", async () => {
     const home = await createHome();
 

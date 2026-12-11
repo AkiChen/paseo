@@ -61,6 +61,7 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
   lastActivityAt: z.string().optional(),
   lastUserMessageAt: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
+  titleSource: z.enum(["manual", "native", "generated", "attempted"]).optional(),
   labels: z.record(z.string(), z.string()).default({}),
   metadata: z.record(z.string(), z.custom<JsonValue>()).default({}),
   lastStatus: AgentStatusSchema.default("closed"),
@@ -307,7 +308,7 @@ export class AgentStorage {
 
   private queueRecordMutation(
     agentId: string,
-    mutate: (existing: StoredAgentRecord | null) => StoredAgentRecord,
+    mutate: (existing: StoredAgentRecord | null) => StoredAgentRecord | null,
   ): Promise<void> {
     const prev = this.pendingWrites.get(agentId) ?? Promise.resolve();
     const next = prev.then(async () => {
@@ -316,7 +317,7 @@ export class AgentStorage {
       }
 
       const record = mutate(this.cache.get(agentId) ?? null);
-      await this.writeRecord(record);
+      if (record) await this.writeRecord(record);
       return undefined;
     });
 
@@ -409,13 +410,18 @@ export class AgentStorage {
 
   async applySnapshot(
     agent: ManagedAgent,
-    options?: { title?: string | null; internal?: boolean },
+    options?: {
+      title?: string | null;
+      titleSource?: StoredAgentRecord["titleSource"];
+      internal?: boolean;
+    },
   ): Promise<void> {
     await this.load();
     const hasTitleOverride =
       options !== undefined && Object.prototype.hasOwnProperty.call(options, "title");
     const hasInternalOverride =
       options !== undefined && Object.prototype.hasOwnProperty.call(options, "internal");
+    const requestedTitleSource = options?.titleSource;
     await this.queueRecordMutation(agent.id, (existing) => {
       const record = toStoredAgentRecord(agent, {
         title: hasTitleOverride ? (options?.title ?? null) : (existing?.title ?? null),
@@ -429,6 +435,7 @@ export class AgentStorage {
       if (existing && existing.archivedAt !== undefined) {
         record.archivedAt = existing.archivedAt;
       }
+      record.titleSource = requestedTitleSource ?? existing?.titleSource;
       // Background is fixed at creation; a runtime opened without it cannot clear it.
       if (existing?.background) record.background = true;
       record.resumeOnStartup =
@@ -439,12 +446,40 @@ export class AgentStorage {
 
   async setTitle(agentId: string, title: string): Promise<void> {
     await this.load();
-    await this.waitForPendingWrite(agentId);
-    const record = await this.get(agentId);
-    if (!record) {
-      throw new Error(`Agent ${agentId} not found`);
-    }
-    await this.upsert({ ...record, title });
+    await this.queueRecordMutation(agentId, (record) => {
+      if (!record) throw new Error(`Agent ${agentId} not found`);
+      return { ...record, title, titleSource: "manual" };
+    });
+  }
+
+  async setProvisionalTitle(agentId: string, title: string): Promise<void> {
+    await this.load();
+    await this.queueRecordMutation(agentId, (record) =>
+      record && !record.title && !record.titleSource ? { ...record, title } : null,
+    );
+  }
+
+  async updateAutomaticTitle(
+    expected: Pick<StoredAgentRecord, "id" | "title" | "titleSource" | "persistence">,
+    update: { title?: string; titleSource: "native" | "generated" | "attempted" },
+  ): Promise<boolean> {
+    await this.load();
+    let changed = false;
+    await this.queueRecordMutation(expected.id, (record) => {
+      if (
+        !record ||
+        record.archivedAt ||
+        record.titleSource === "manual" ||
+        record.titleSource !== expected.titleSource ||
+        record.title !== expected.title ||
+        record.persistence?.sessionId !== expected.persistence?.sessionId
+      ) {
+        return null;
+      }
+      changed = true;
+      return { ...record, ...update };
+    });
+    return changed;
   }
 
   async flush(): Promise<void> {
@@ -589,10 +624,6 @@ export class AgentStorage {
       this.daemonAgentIdsByExecution.delete(key);
     }
     this.daemonExecutionKeysByAgentId.delete(agentId);
-  }
-
-  private async waitForPendingWrite(agentId: string): Promise<void> {
-    await (this.pendingWrites.get(agentId) ?? Promise.resolve()).catch(() => undefined);
   }
 }
 

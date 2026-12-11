@@ -459,6 +459,7 @@ interface WorkspaceGitServiceOptions {
   logger: pino.Logger;
   paseoHome: string;
   worktreesRoot?: string;
+  backgroundFetch?: boolean;
   fileObserver?: FileObserver;
   deps?: Partial<WorkspaceGitServiceDependencies>;
   /** How long a workspace target outlives its last listener; 0 releases it immediately. */
@@ -685,6 +686,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
   private readonly paseoHome: string;
   private readonly worktreesRoot: string | undefined;
   private readonly releaseGraceMs: number;
+  private readonly backgroundFetch: boolean;
   private readonly fileObserver: FileObserver;
   private readonly deps: WorkspaceGitServiceDependencies;
   private readonly forgeResolver: ForgeResolver;
@@ -742,6 +744,7 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     this.logger = options.logger.child({ module: "workspace-git-service" });
     this.paseoHome = options.paseoHome;
     this.worktreesRoot = options.worktreesRoot;
+    this.backgroundFetch = options.backgroundFetch ?? false;
     this.releaseGraceMs = options.releaseGraceMs ?? WORKSPACE_GIT_RELEASE_GRACE_MS;
     this.fileObserver = options.fileObserver ?? createFileObserver();
     this.deps = resolveWorkspaceGitServiceDeps(
@@ -2589,9 +2592,11 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
     if (!hasOrigin) {
       return;
     }
-    repoTarget.intervalId = setInterval(() => {
-      void this.runRepoFetch(repoTarget);
-    }, BACKGROUND_GIT_FETCH_INTERVAL_MS);
+    if (this.backgroundFetch) {
+      repoTarget.intervalId = setInterval(() => {
+        void this.runRepoFetch(repoTarget);
+      }, BACKGROUND_GIT_FETCH_INTERVAL_MS);
+    }
     void this.runRepoFetch(repoTarget);
   }
 
@@ -4111,6 +4116,10 @@ export class WorkspaceGitServiceImpl implements WorkspaceGitService {
           { err: error, repoGitRoot: target.repoGitRoot, cwd: target.cwd },
           "Background git fetch failed",
         );
+      }
+      if ((!result || result.error !== null) && target.intervalId) {
+        clearInterval(target.intervalId);
+        target.intervalId = null;
       }
       this.applyRepoFetchResult(target, result, eventsBeforeFetchSnapshot);
     } finally {

@@ -28,9 +28,21 @@ if (-not (Test-Path -LiteralPath $npmCommand) -or -not (Test-Path -LiteralPath $
   throw "npm.cmd and npx.cmd must be installed beside node.exe."
 }
 
-# npm prepends and rewrites PATH for nested lifecycle scripts. Pinning the real
-# Node installation first prevents later child processes from losing node.exe.
-$env:PATH = "$nodeDirectory;$env:PATH"
+# Nested npm scripts prepend workspace paths at each level. Start with the
+# build tools and Windows directories so cmd.exe can still read PATH.
+$gitDirectory = Split-Path (Get-Command git.exe -ErrorAction Stop).Source -Parent
+$pythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
+$toolPaths = @($nodeDirectory, $gitDirectory)
+if ($pythonCommand) {
+  $toolPaths += Split-Path $pythonCommand.Source -Parent
+}
+$systemPaths = @(
+  "$env:SystemRoot\System32",
+  $env:SystemRoot,
+  "$env:SystemRoot\System32\WindowsPowerShell\v1.0",
+  "$env:SystemRoot\System32\OpenSSH"
+)
+$env:PATH = ($toolPaths + $systemPaths) -join ";"
 
 if (-not $OutputRoot) {
   $repoParent = Split-Path $repoRoot -Parent
@@ -77,7 +89,8 @@ if (Test-Path -LiteralPath $outputDirectory) {
 #     running it; the fork's working client lives in %LOCALAPPDATA%\Programs. A
 #     recursive icacls repair of the build root does not cover the one renderer
 #     asset whose path passes MAX_PATH.
-$stagingRoot = Join-Path ([IO.Path]::GetTempPath()) "paseo-windows-x64-$([guid]::NewGuid().ToString('N'))"
+$tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).ProviderPath
+$stagingRoot = Join-Path $tempRoot "paseo-windows-x64-$([guid]::NewGuid().ToString('N'))"
 
 function Invoke-BuildStep {
   param(
@@ -209,10 +222,25 @@ try {
   }
   $buildInfo | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDirectory "build-info.json") -Encoding utf8
 
+  $installedDirectory = & (Join-Path $PSScriptRoot "install-windows-build.ps1") -BuildDirectory $outputDirectory
   Write-Host "`nBuild complete: $outputDirectory" -ForegroundColor Green
-  Write-Host "Run: $(Join-Path $outputDirectory 'Paseo.exe')" -ForegroundColor Green
+  Write-Host "Installed: $(Join-Path $installedDirectory 'Paseo.exe')" -ForegroundColor Green
 } finally {
   if (Test-Path -LiteralPath $stagingRoot) {
-    Remove-Item -LiteralPath $stagingRoot -Recurse -Force
+    try {
+      $resolvedStaging = (Resolve-Path -LiteralPath $stagingRoot).ProviderPath
+      if ((Split-Path $resolvedStaging -Parent).TrimEnd([char]'\') -ne $tempRoot.TrimEnd([char]'\')) {
+        throw "Unexpected staging directory: $resolvedStaging"
+      }
+      # The renderer can contain paths too long for Windows PowerShell's Remove-Item.
+      $extendedPath = if ($resolvedStaging.StartsWith('\\')) {
+        '\\?\UNC\' + $resolvedStaging.Substring(2)
+      } else {
+        '\\?\' + $resolvedStaging
+      }
+      [IO.Directory]::Delete($extendedPath, $true)
+    } catch {
+      Write-Warning "Could not remove build staging directory: $_"
+    }
   }
 }
