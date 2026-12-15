@@ -1,5 +1,15 @@
 import { Text } from "react-native";
-import { forwardRef, useCallback, useMemo, useState, type ComponentProps } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
+import { setStringAsync } from "expo-clipboard";
+import { Copy } from "lucide-react-native";
+import { useTranslation } from "react-i18next";
 import type {
   CodeBlockRendererProps,
   LinkRendererProps,
@@ -8,7 +18,11 @@ import type {
 } from "react-native-enriched-markdown";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useFileLink } from "@/assistant-file-links";
-import { MARKDOWN_COPY_RECOGNIZED_LINK_ATTRIBUTE } from "@/assistant-selection-copy/markup";
+import {
+  MARKDOWN_COPY_IGNORE_ATTRIBUTE,
+  MARKDOWN_COPY_RECOGNIZED_LINK_ATTRIBUTE,
+} from "@/assistant-selection-copy/markup";
+import { useToast } from "@/contexts/toast-api-context";
 import { useForgeShorthand } from "@/git/forge-shorthand";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { HighlightedCodeBlock } from "@/components/highlighted-code-block";
@@ -44,11 +58,16 @@ function WebMath({ tex, display }: MathRendererProps) {
 // The library styles links inline, so a stylesheet :hover rule cannot underline them.
 const LINK_HOVER_STYLE = { textDecoration: "underline" } as const;
 
-function WebLink({ link, anchorProps, children }: LinkRendererProps) {
+function WebLink({
+  link,
+  anchorProps,
+  children,
+  copyFilePaths = false,
+}: LinkRendererProps & { copyFilePaths?: boolean }) {
   const forgeShorthand = useForgeShorthand();
   // A forge reference like `#12` carries its web URL so hover, copy and new-tab opens work.
   const forgeUrl = link.sourceType === "text" ? forgeShorthand?.resolve(link.url) : null;
-  const { tooltipPath, onHoverIn } = useFileLink(
+  const { target, tooltipPath, onHoverIn } = useFileLink(
     forgeUrl ? markdownLinkSource(forgeUrl) : markdownLinkSource(link.url, link.sourceType),
   );
   const tooltip = forgeUrl ?? tooltipPath;
@@ -84,20 +103,68 @@ function WebLink({ link, anchorProps, children }: LinkRendererProps) {
     </a>
   );
   return (
-    <Tooltip delayDuration={400}>
-      <TooltipTrigger asChild onHoverIn={onHoverIn}>
-        <InlineLinkTrigger>{anchor}</InlineLinkTrigger>
-      </TooltipTrigger>
-      {tooltip ? (
-        <TooltipContent side="top" align="start" maxWidth={520}>
-          <Text selectable={false} style={styles.tooltipPath}>
-            {tooltip}
-          </Text>
-        </TooltipContent>
-      ) : null}
-    </Tooltip>
+    <>
+      <Tooltip delayDuration={400}>
+        <TooltipTrigger asChild onHoverIn={onHoverIn}>
+          <InlineLinkTrigger>{anchor}</InlineLinkTrigger>
+        </TooltipTrigger>
+        {tooltip ? (
+          <TooltipContent side="top" align="start" maxWidth={520}>
+            <Text selectable={false} style={styles.tooltipPath}>
+              {tooltip}
+            </Text>
+          </TooltipContent>
+        ) : null}
+      </Tooltip>
+      {copyFilePaths && target ? <CopyPathButton path={target.path} /> : null}
+    </>
   );
 }
+
+const CopyPathButton = withUnistyles(
+  function CopyPathButton({ path, buttonStyle }: { path: string; buttonStyle?: CSSProperties }) {
+    const { t } = useTranslation();
+    const toast = useToast();
+    const label = t("workspace.fileActions.copyPath");
+    const copy = useCallback(async () => {
+      const written = await setStringAsync(path).catch(() => false);
+      if (written) toast.copied();
+      else toast.error(t("common.errors.unableToCopy"));
+    }, [path, t, toast]);
+
+    // A native HTML button stays valid inside paragraphs and separate from the link.
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        style={buttonStyle}
+        onClick={copy}
+        {...{ [MARKDOWN_COPY_IGNORE_ATTRIBUTE]: "true" }}
+      >
+        <Copy size="0.875em" color="currentColor" aria-hidden />
+      </button>
+    );
+  },
+  (theme) => ({
+    buttonStyle: {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      verticalAlign: "middle",
+      marginInlineStart: theme.spacing[1],
+      minWidth: theme.spacing[6],
+      minHeight: theme.spacing[6],
+      padding: 0,
+      border: 0,
+      background: "transparent",
+      color: theme.colors.foregroundMuted,
+      font: "inherit",
+      cursor: "pointer",
+      userSelect: "none",
+    } satisfies CSSProperties,
+  }),
+);
 // TooltipTrigger also supplies native Pressable handlers; forward only DOM events.
 // A View renders a div, which is invalid inside the library's prose paragraphs.
 const InlineLinkTrigger = forwardRef<HTMLSpanElement, ComponentProps<"span">>(
@@ -128,4 +195,9 @@ export const WEB_RENDERERS: MarkdownRenderers = {
   link: WebLink,
   blockquote: WebBlockquote,
   math: WebMath,
+};
+
+export const WEB_CHAT_RENDERERS: MarkdownRenderers = {
+  ...WEB_RENDERERS,
+  link: (props) => <WebLink {...props} copyFilePaths />,
 };
