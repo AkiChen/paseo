@@ -3693,10 +3693,15 @@ function WorkspaceScreenContent({
     </DesktopCenterColumnChrome>
   );
 
+  const explorerPane = useMemo(
+    () =>
+      workspaceLayout && explorerSidebarPaneId
+        ? findPaneById(workspaceLayout.root, explorerSidebarPaneId)
+        : null,
+    [explorerSidebarPaneId, workspaceLayout],
+  );
   const sharedExplorer = useMemo(() => {
-    if (!workspaceLayout || !explorerSidebarPaneId || !persistenceKey) return null;
-    const explorerPane = findPaneById(workspaceLayout.root, explorerSidebarPaneId);
-    if (!explorerPane) return null;
+    if (!explorerPane || !persistenceKey) return null;
     const dock = (
       <ExplorerSidebarDock
         pane={explorerPane}
@@ -3737,8 +3742,7 @@ function WorkspaceScreenContent({
       </ExplorerFrame>
     );
   }, [
-    workspaceLayout,
-    explorerSidebarPaneId,
+    explorerPane,
     persistenceKey,
     isMobile,
     uiTabs,
@@ -3812,14 +3816,11 @@ function WorkspaceScreenContent({
     },
   );
 
-  const tabSwitcher = useMemo(
-    () => ({
-      tabs: allTabDescriptorsById,
-      activeTabId,
-      navigateToTab: navigateToTabId,
-    }),
-    [activeTabId, allTabDescriptorsById, navigateToTabId],
-  );
+  const tabSwitcher = useMemo(() => {
+    const searchableTabs = new Map(allTabDescriptorsById);
+    for (const tabId of explorerPane?.tabIds ?? []) searchableTabs.delete(tabId);
+    return { tabs: searchableTabs, activeTabId, navigateToTab: navigateToTabId };
+  }, [activeTabId, allTabDescriptorsById, explorerPane, navigateToTabId]);
   const workspaceColumns = (
     <WorkspaceTabSwitcherContext.Provider value={tabSwitcher}>
       {explorerControls.titlebarAction}
