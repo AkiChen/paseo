@@ -147,6 +147,7 @@ export function SidebarRecentAgentsList({
   );
   const { visibleItems: visibleFavoriteAgents, canToggle: canToggleFavorites } =
     useLimitedSidebarGroup<FavoriteAgent>({
+      collapsed: favoritesCollapsed,
       items: favoriteAgents,
       selection: activeWorkspaceSelection,
       expanded: favoritesExpanded,

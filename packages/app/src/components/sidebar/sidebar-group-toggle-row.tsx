@@ -5,7 +5,6 @@ import { Text, View, type PressableStateCallbackType } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { isWeb } from "@/constants/platform";
-import { sidebarWorkspaceRowStyles } from "@/components/sidebar/sidebar-workspace-row-content";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { density, densityIconBox } from "@/styles/density";
 
@@ -37,7 +36,7 @@ export function SidebarGroupToggleRow({
   const rowStyle = useCallback(
     ({ hovered = false, pressed }: PressableStateCallbackType & { hovered?: boolean }) => [
       styles.row,
-      indented && sidebarWorkspaceRowStyles.rowIndented,
+      indented && styles.indented,
       hovered && !pressed && styles.rowHovered,
     ],
     [indented],
@@ -72,6 +71,7 @@ export function SidebarGroupToggleRow({
 
 const styles = StyleSheet.create((theme) => ({
   // Kept in step with `workspaceRow` in sidebar-workspace-list.tsx and sidebar-status-list.tsx.
+  indented: { paddingLeft: theme.spacing[4] },
   row: {
     minHeight: density.rowHeight,
     marginBottom: theme.spacing[0.5],

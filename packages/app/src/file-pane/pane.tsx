@@ -1,21 +1,21 @@
-import { usePaneContext } from "@/panels/pane-context";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { PluginFile, PluginTab } from "@getpaseo/plugin/client";
+import { useSessionStore } from "@/stores/session-store";
+import { isMediaFile } from "@getpaseo/protocol/media-types";
+import { useCallback, useMemo } from "react";
 import { Text, View } from "react-native";
-import { Download } from "lucide-react-native";
+import Download from "lucide-react-native/icons/download";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useFileHandle, useFileHandleSnapshot } from "@/file-panels/file";
 import { FilePanelLoading } from "@/file-panels/loading";
-import { FilePanelPicker, FilePanelView, useFilePanelChoice, type FilePanel } from "@/file-panels";
-import { isMediaFile } from "@getpaseo/protocol/media-types";
+import { FilePanelPicker, useFilePanelChoice } from "@/file-panels";
+import { FilePanelView } from "@/file-panels/view";
 import { resolveFilePreviewReadTarget } from "@/file-explorer/preview-target";
 import { useFileDownload } from "@/hooks/use-file-download";
 import { useAppActivelyVisible } from "@/hooks/use-app-visible";
-import { usePublishPanelInstanceAttributes } from "@/panels/panel-instance-attributes";
-import { useSessionStore } from "@/stores/session-store";
+import { getComponentMountKey } from "@/panels/panel-instance-attributes";
+import { useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
 import { formatFileSize } from "@/utils/format-file-size";
 import type { WorkspaceFileLocation } from "@/workspace/file-open";
@@ -71,7 +71,8 @@ function LoadedFilePane({
   navigationRevision: number;
 }) {
   const { t } = useTranslation();
-  const connected = useSessionStore((state) => Boolean(state.sessions[serverId]?.client));
+  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
+  const isHostUnavailable = connectionStatus === "offline" || connectionStatus === "error";
   const root = workspaceRoot.trim();
   const path = location.path.trim();
   const target = useMemo(
@@ -111,8 +112,6 @@ function LoadedFilePane({
     presentable: isActive,
     lineNavigation: location.lineStart ? navigationRevision : null,
   });
-  const [modified, setModified] = useState(false);
-  usePublishPanelInstanceAttributes({ modified, suspendPendingSave: handle?.holdWrites });
   const panelLocation = useMemo(
     () => ({
       lineStart: location.lineStart,
@@ -123,7 +122,7 @@ function LoadedFilePane({
   );
 
   let body;
-  if (!connected && target) {
+  if (isHostUnavailable && snapshot.status !== "ready" && target) {
     body = <Text style={styles.errorText}>{t("workspace.terminal.hostDisconnected")}</Text>;
   } else if (!handle || snapshot.status === "loading") {
     return (
@@ -153,16 +152,19 @@ function LoadedFilePane({
       </>
     );
   } else {
+    const panelMountKey = panel.builtin
+      ? `${panel.id}:${targetKey}`
+      : `${panel.id}:${targetKey}:${getComponentMountKey(panel.contribution.Component)}`;
     return (
       <View style={styles.container} testID="workspace-file-pane">
         <FilePanelPicker choice={choice} />
-        <MountedFilePanel
-          key={`${panel.id}:${targetKey}`}
+        <FilePanelView
+          key={panelMountKey}
           panel={panel}
           file={handle.file}
           params={panelLocation}
           revision={navigationRevision}
-          onModifiedChange={setModified}
+          suspendPendingSave={handle.holdWrites}
         />
       </View>
     );
@@ -205,32 +207,6 @@ function MediaFilePane({
       />
     </View>
   );
-}
-
-function MountedFilePanel({
-  panel,
-  file,
-  params,
-  revision,
-  onModifiedChange,
-}: {
-  panel: FilePanel;
-  file: PluginFile;
-  params: { path: string; lineStart?: number; lineEnd?: number };
-  revision: number;
-  onModifiedChange: (modified: boolean) => void;
-}) {
-  const { state, setCurrentTabState } = usePaneContext();
-  const tab = useMemo<PluginTab>(
-    () => ({
-      setModified: onModifiedChange,
-      state,
-      setState: setCurrentTabState,
-    }),
-    [onModifiedChange, state, setCurrentTabState],
-  );
-  useEffect(() => () => onModifiedChange(false), [onModifiedChange]);
-  return <FilePanelView panel={panel} file={file} tab={tab} params={params} revision={revision} />;
 }
 
 const styles = StyleSheet.create((theme) => ({

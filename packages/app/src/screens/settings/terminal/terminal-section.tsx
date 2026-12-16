@@ -160,6 +160,8 @@ export function TerminalSection() {
             keyboardType="number-pad"
             inputMode="numeric"
             selectTextOnFocus
+            frameStyle={styles.scrollbackFrame}
+            inputStyle={styles.scrollbackInput}
             accessibilityLabel={t("settings.general.terminalScrollback.accessibilityLabel")}
             style={styles.numericInput}
           />
@@ -176,11 +178,12 @@ export function TerminalSection() {
 }
 
 const styles = StyleSheet.create({
-  textInput: {
-    minWidth: 180,
-  },
-  numericInput: {
+  textInput: { minWidth: 180 },
+  numericInput: { minWidth: 84 },
+  scrollbackFrame: {
     width: 112,
+  },
+  scrollbackInput: {
     textAlign: "right",
   },
 });

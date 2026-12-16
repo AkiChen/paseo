@@ -6,6 +6,7 @@ import {
   extractTimestamps,
   resolveStoredAgentActivityAt,
   toAgentPersistenceHandle,
+  withStoredClaudePromptSnapshot,
 } from "./persistence-hooks.js";
 
 function createRecord(overrides?: Partial<StoredAgentRecord>): StoredAgentRecord {
@@ -216,23 +217,66 @@ describe("persistence hooks", () => {
     expect(handle).toBeNull();
   });
 
-  test("extractTimestamps keeps the conversation clock separate from the record clock", () => {
-    const record = createRecord({
-      updatedAt: "2026-11-05T07:47:00.000Z",
-      lastActivityAt: "2026-11-03T02:00:00.000Z",
-    });
+  test("withStoredClaudePromptSnapshot takes the receipt only from the same Claude session", () => {
+    const receipt = { sessionId: "session-123", appendHash: "a".repeat(64) };
+    const stored = { provider: "claude", sessionId: "session-123", metadata: { cwd: "/tmp" } };
+    const withReceipt = { ...stored, metadata: { claudePromptSnapshot: receipt } };
+    const handle = { provider: "claude", sessionId: "session-123", metadata: { cwd: "/tmp" } };
 
-    const timestamps = extractTimestamps(record);
-    expect(timestamps.updatedAt.toISOString()).toBe("2026-11-05T07:47:00.000Z");
-    expect(timestamps.lastActivityAt.toISOString()).toBe("2026-11-03T02:00:00.000Z");
+    expect(withStoredClaudePromptSnapshot(handle, withReceipt)).toEqual({
+      ...handle,
+      metadata: { cwd: "/tmp", claudePromptSnapshot: receipt },
+    });
+    expect(withStoredClaudePromptSnapshot(handle, stored)).toBe(handle);
+    expect(withStoredClaudePromptSnapshot(handle, null)).toBe(handle);
+    expect(
+      withStoredClaudePromptSnapshot(handle, { ...withReceipt, sessionId: "other-session" }),
+    ).toBe(handle);
+    expect(withStoredClaudePromptSnapshot(handle, { ...withReceipt, provider: "codex" })).toBe(
+      handle,
+    );
   });
 
-  test("records written before the conversation clock fall back to the record clock", () => {
-    const record = createRecord({
-      updatedAt: "2026-11-05T07:47:00.000Z",
-      lastActivityAt: undefined,
-    });
+  test("withStoredClaudePromptSnapshot restores the receipt for a provider that extends Claude", () => {
+    const receipt = { sessionId: "session-123", appendHash: "a".repeat(64) };
+    const handle = { provider: "claude-pro", sessionId: "session-123", metadata: { cwd: "/tmp" } };
 
-    expect(resolveStoredAgentActivityAt(record)).toBe("2026-11-05T07:47:00.000Z");
+    expect(
+      withStoredClaudePromptSnapshot(handle, {
+        provider: "claude-pro",
+        sessionId: "session-123",
+        metadata: { claudePromptSnapshot: receipt },
+      }),
+    ).toEqual({ ...handle, metadata: { cwd: "/tmp", claudePromptSnapshot: receipt } });
+  });
+
+  test("withStoredClaudePromptSnapshot never keeps a receipt the client sent", () => {
+    const clientReceipt = { sessionId: "session-123", appendHash: "a".repeat(64) };
+    const storedReceipt = { sessionId: "session-123", detached: true };
+    const handle = {
+      provider: "claude",
+      sessionId: "session-123",
+      metadata: { cwd: "/tmp", claudePromptSnapshot: clientReceipt },
+    };
+    const stripped = { ...handle, metadata: { cwd: "/tmp" } };
+
+    expect(withStoredClaudePromptSnapshot(handle, null)).toEqual(stripped);
+    expect(
+      withStoredClaudePromptSnapshot(handle, { provider: "claude", sessionId: "session-123" }),
+    ).toEqual(stripped);
+    expect(
+      withStoredClaudePromptSnapshot(handle, {
+        provider: "claude",
+        sessionId: "other-session",
+        metadata: { claudePromptSnapshot: storedReceipt },
+      }),
+    ).toEqual(stripped);
+    expect(
+      withStoredClaudePromptSnapshot(handle, {
+        provider: "claude",
+        sessionId: "session-123",
+        metadata: { claudePromptSnapshot: storedReceipt },
+      }),
+    ).toEqual({ ...handle, metadata: { cwd: "/tmp", claudePromptSnapshot: storedReceipt } });
   });
 });

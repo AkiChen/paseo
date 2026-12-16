@@ -1,3 +1,5 @@
+import { areAllDiffFilesCollapsed } from "@/git/diff-document/collapse";
+import { DiffDocument, useDiffScrollStateRef } from "@/git/diff-document";
 import { resolveChangesPresentation } from "./changes/presentation";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Text, View } from "react-native";
@@ -21,14 +23,13 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { extraMutedIconColorMapping } from "@/components/ui/icon-button-chrome";
 import { isWeb, isNative } from "@/constants/platform";
-import { areAllDiffFilesCollapsed } from "@/git/diff-document/collapse";
-import { DiffDocument } from "@/git/diff-document";
 import { ChangesSurface, DiffLayoutToggle, resolveDiffLayout } from "@/git/diff-pane";
 import { useCommitDiffFiles } from "@/git/use-diff-files";
 import { useChangesPreferences } from "@/hooks/use-changes-preferences";
 import { useAppSettings } from "@/hooks/use-settings";
 import { usePaneContext } from "@/panels/pane-context";
 import { definePanel, type PanelDescriptor, type PanelPresentation } from "@/panels/panel-registry";
+import { commitDiffTabLabel } from "@/panels/tab-labels";
 import { useAddFileToChat } from "@/panels/use-add-file-to-chat";
 import { useWorkspaceDirectory } from "@/stores/session-store-hooks";
 import type { WorkspaceTabTarget } from "@/workspace-tabs/model";
@@ -216,6 +217,7 @@ function CommitDiffOptionsMenu({
 function CommitDiffPanel() {
   const { t } = useTranslation();
   const { serverId, workspaceId, target } = usePaneContext();
+  const isActive = useRetainedPanelActive();
   const cwd = useWorkspaceDirectory(serverId, workspaceId);
   const panelPreferences = useDiffPanelPreferences();
   const [commitState, setCommitState] = usePanelState(
@@ -223,6 +225,7 @@ function CommitDiffPanel() {
     defaultCommitDiffState,
   );
   invariant(target.kind === "commit_diff", "CommitDiffPanel requires commit_diff target");
+  const diffScrollStateRef = useDiffScrollStateRef(`${serverId}:${cwd ?? ""}:${target.sha}`);
   const { files, isLoading, error, capabilityMissing } = useCommitDiffFiles({
     serverId,
     cwd: cwd ?? "",
@@ -269,15 +272,18 @@ function CommitDiffPanel() {
     body = <PanelState message={t("workspace.tabs.loading")} testID="commit-diff-loading" />;
   } else if (files.length === 0) {
     body = <PanelState message={t("panels.diff.empty")} testID="commit-diff-empty" />;
-  } else {
+  } else if (isActive) {
     body = (
       <DiffDocument
         files={files}
         collapseState={collapseState}
+        scrollStateRef={diffScrollStateRef}
         displayPreferences={panelPreferences.displayPreferences}
         mode={mode}
       />
     );
+  } else {
+    body = null;
   }
 
   return (
@@ -324,7 +330,7 @@ function useCommitDiffPanelDescriptor(
 ): PanelDescriptor {
   const { t } = useTranslation();
   return {
-    label: target.sha.slice(0, 7),
+    label: commitDiffTabLabel(target.sha),
     subtitle: t("panels.diff.commitSubtitle"),
     tooltip: target.sha,
     titleState: "ready",

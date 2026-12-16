@@ -15,6 +15,8 @@ export type AttentionFocusTarget = { kind: "agent"; id: string } | { kind: "term
 export interface NotificationPlan {
   inAppRecipientIndex: number | null;
   shouldPush: boolean;
+  // The user is looking at the target. Having nobody to notify is not suppression.
+  suppressedByFocus: boolean;
 }
 
 interface ComputeNotificationPlanInput {
@@ -48,7 +50,6 @@ export function computeNotificationPlan({
 }: ComputeNotificationPlanInput): NotificationPlan {
   let mostRecentPresentIndex: number | null = null;
   let mostRecentPresentAtMs = Number.NEGATIVE_INFINITY;
-  let hasBackgroundMobileClient = false;
 
   for (const [clientIndex, state] of allStates.entries()) {
     const clampedActivityAtMs =
@@ -60,12 +61,8 @@ export function computeNotificationPlan({
       continue;
     }
 
-    if (state.deviceType === "mobile" && !state.appVisible) {
-      hasBackgroundMobileClient = true;
-    }
-
     if (state.appVisible && isFocusedOnTarget(state, focusTarget)) {
-      return { inAppRecipientIndex: null, shouldPush: false };
+      return { inAppRecipientIndex: null, shouldPush: false, suppressedByFocus: true };
     }
 
     if (clampedActivityAtMs > mostRecentPresentAtMs) {
@@ -77,13 +74,14 @@ export function computeNotificationPlan({
   if (mostRecentPresentIndex !== null) {
     return {
       inAppRecipientIndex: mostRecentPresentIndex,
-      shouldPush: pushEligible && hasBackgroundMobileClient,
+      shouldPush: false,
+      suppressedByFocus: false,
     };
   }
 
-  return { inAppRecipientIndex: null, shouldPush: pushEligible };
+  return { inAppRecipientIndex: null, shouldPush: pushEligible, suppressedByFocus: false };
 }
 
-export function isPushEligibleAttentionReason(reason: AgentAttentionReason): boolean {
-  return reason !== "error";
+export function isPushEligibleAttentionReason(_reason: AgentAttentionReason): boolean {
+  return true;
 }

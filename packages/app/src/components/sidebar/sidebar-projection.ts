@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import { buildStatusGroups } from "@/hooks/sidebar-status-view-model";
+import { sortUngroupedWorkspaces } from "@/hooks/sidebar-ungrouped-view-model";
 import {
   splitPinnedSidebarGroups,
   type PinnedSidebarGroups,
@@ -20,15 +21,19 @@ import {
   type SidebarShortcutSection,
 } from "@/utils/sidebar-shortcuts";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
+import { resolveUngroupedSortForHosts, type SidebarSort } from "./sidebar-sort";
+
+const UNGROUPED_GROUP_KEY = "all";
+const EMPTY_WORKSPACE_GROUPS: SidebarWorkspaceGroup[] = [];
+
+export interface SidebarStructuralProjection {
+  pinnedGroups: PinnedSidebarGroups;
+  projectIconTargets: SidebarProjectIconTarget[];
+}
 
 export interface SidebarProjection {
   pinnedGroups: PinnedSidebarGroups;
   workspaceGroups: SidebarWorkspaceGroup[];
-  /**
-   * The rows the Favorites section draws, in Favorites order. Empty in project mode, which draws
-   * no Favorites section and keeps its starred rows where they are.
-   */
-  favoriteWorkspaces: SidebarWorkspaceEntry[];
   /**
    * The project icons this projection needs fetched, keyed by `projectViewKey` — one per project,
    * whatever the mode groups by. It sits here rather than beside `useProjectIcons` in the list
@@ -46,52 +51,46 @@ export interface SidebarProjectionInput {
   pinnedKeys: PinnedSidebarKeys;
   pinnedWorkspaceOrder: string[];
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
-  /**
-   * The starred workspace keys, in Favorites order. In status mode a starred row lives in the
-   * Favorites section and nowhere else; project mode has no Favorites section, so it keeps its
-   * rows there.
-   */
-  favoriteWorkspaceKeys: readonly string[];
   projectNamesByViewKey: Map<string, string>;
   groupMode: SidebarGroupMode;
+  workspaceSort: SidebarSort;
+  /** False when a host predates the Created and Last prompt times. */
+  workspaceSortSupported: boolean;
   pinnedCollapsed: boolean;
-  favoritesCollapsed: boolean;
+  /** The Workspaces section is folded to its header, so none of its rows are reachable. */
+  workspacesCollapsed: boolean;
   collapsedProjectKeys: ReadonlySet<string>;
   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
   t: TFunction;
 }
 
-/** Drops starred rows from a list of entries; entries are identified by workspaceKey. */
-function withoutFavoriteWorkspaces(
-  workspaces: readonly SidebarWorkspaceEntry[],
-  favoriteWorkspaceKeys: ReadonlySet<string>,
-): SidebarWorkspaceEntry[] {
-  return favoriteWorkspaceKeys.size === 0
-    ? [...workspaces]
-    : workspaces.filter((workspace) => !favoriteWorkspaceKeys.has(workspace.workspaceKey));
+export function buildSidebarStructuralProjection(input: {
+  projects: SidebarProjectEntry[];
+  pinnedKeys: PinnedSidebarKeys;
+  pinnedWorkspaceOrder: string[];
+}): SidebarStructuralProjection {
+  return {
+    pinnedGroups: splitPinnedSidebarGroups({
+      projects: input.projects,
+      keys: input.pinnedKeys,
+      pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+    }),
+    projectIconTargets: resolveSidebarProjectIconTargets(input.projects),
+  };
 }
 
-/**
- * The rows the Favorites section draws, in Favorites order. Every consumer of the star reads this
- * one derivation: the projection uses it for shortcut order, and the list renders it.
- */
-export function favoriteSidebarWorkspaces(
-  favoriteWorkspaceKeys: readonly string[],
-  workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>,
-): SidebarWorkspaceEntry[] {
-  return favoriteWorkspaceKeys.flatMap((workspaceKey) => {
-    const entry = workspaceEntriesByKey.get(workspaceKey);
-    return entry ? [entry] : [];
-  });
-}
-
-export function buildSidebarProjection(input: SidebarProjectionInput): SidebarProjection {
-  const favoriteWorkspaceKeys = new Set(input.favoriteWorkspaceKeys);
-  const pinnedGroups = splitPinnedSidebarGroups({
-    projects: input.projects,
-    keys: input.pinnedKeys,
-    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-  });
+export function buildSidebarWorkspaceGroups(input: {
+  groupMode: SidebarGroupMode;
+  pinnedKeys: PinnedSidebarKeys;
+  workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
+  projectNamesByViewKey: Map<string, string>;
+  workspaceSort: SidebarSort;
+  workspaceSortSupported: boolean;
+  t: TFunction;
+}): SidebarWorkspaceGroup[] {
+  if (input.groupMode === "project") {
+    return EMPTY_WORKSPACE_GROUPS;
+  }
   const pinnedWorkspaceKeys = new Set(input.pinnedKeys.pinnedWorkspaceKeys);
   const unpinnedWorkspaces = Array.from(input.workspaceEntriesByKey.values()).filter(
     (workspace) => !pinnedWorkspaceKeys.has(workspace.workspaceKey),
@@ -99,76 +98,111 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
   // One switch decides both what the list groups by and what the keyboard shortcuts walk, so the
   // two cannot disagree and a new grouping mode is a compile error here rather than a silent
   // fall-through to the project rows.
-  const workspaceGroups = buildWorkspaceGroups(input, unpinnedWorkspaces, favoriteWorkspaceKeys);
-  // Only status mode draws a Favorites section, so only status mode has favorites rows to walk.
-  const favoriteWorkspaces =
-    input.groupMode === "project"
-      ? []
-      : favoriteSidebarWorkspaces(input.favoriteWorkspaceKeys, input.workspaceEntriesByKey);
-  const favoriteWorkspaceKeySet = new Set(favoriteWorkspaces.map((entry) => entry.workspaceKey));
+  return buildWorkspaceGroups(input, unpinnedWorkspaces);
+}
 
+export function buildSidebarShortcutModel(input: {
+  groupMode: SidebarGroupMode;
+  pinnedGroups: PinnedSidebarGroups;
+  workspaceGroups: SidebarWorkspaceGroup[];
+  pinnedCollapsed: boolean;
+  workspacesCollapsed: boolean;
+  collapsedProjectKeys: ReadonlySet<string>;
+  collapsedWorkspaceGroupKeys: ReadonlySet<string>;
+}): SidebarShortcutModel {
   const sections: SidebarShortcutSection[] = [];
-  // Shortcut order follows what the list draws, top to bottom: Favorites, then Pinned, then the
-  // groups. A starred row left the groups below, so without this section it would have no
-  // shortcut number at all. A row that is both starred and pinned is numbered here, once; the
-  // Pinned section skips it so a row never owns two numbers.
-  if (!input.favoritesCollapsed) {
-    sections.push({ workspaces: favoriteWorkspaces });
-  }
   if (!input.pinnedCollapsed) {
-    sections.push({
-      workspaces: pinnedGroups.pinnedChats.filter(
-        (workspace) => !favoriteWorkspaceKeySet.has(workspace.workspaceKey),
-      ),
-    });
+    sections.push({ workspaces: input.pinnedGroups.pinnedChats });
   }
-  if (input.groupMode === "project") {
-    sections.push(
-      ...pinnedGroups.unpinnedProjects.map((project) => ({
-        workspaces: project.workspaces,
-        collapsed: input.collapsedProjectKeys.has(project.viewKey),
-      })),
-    );
-  } else {
-    sections.push(
-      ...workspaceGroups.map((group) => ({
-        workspaces: group.rows,
-        collapsed: input.collapsedWorkspaceGroupKeys.has(group.key),
-      })),
-    );
+  // Nothing under a folded Workspaces header is on screen to walk to.
+  if (!input.workspacesCollapsed) {
+    sections.push(...workspaceSections(input, input.pinnedGroups, input.workspaceGroups));
   }
+  return buildSidebarShortcutSections({ sections });
+}
+
+export function buildSidebarProjection(input: SidebarProjectionInput): SidebarProjection {
+  const structural = buildSidebarStructuralProjection({
+    projects: input.projects,
+    pinnedKeys: input.pinnedKeys,
+    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+  });
+  const workspaceGroups = buildSidebarWorkspaceGroups(input);
+  const shortcutModel = buildSidebarShortcutModel({
+    groupMode: input.groupMode,
+    pinnedGroups: structural.pinnedGroups,
+    workspaceGroups,
+    pinnedCollapsed: input.pinnedCollapsed,
+    workspacesCollapsed: input.workspacesCollapsed,
+    collapsedProjectKeys: input.collapsedProjectKeys,
+    collapsedWorkspaceGroupKeys: input.collapsedWorkspaceGroupKeys,
+  });
 
   return {
-    pinnedGroups,
+    pinnedGroups: structural.pinnedGroups,
     workspaceGroups,
-    favoriteWorkspaces,
-    projectIconTargets: resolveSidebarProjectIconTargets(input.projects),
-    shortcutModel: buildSidebarShortcutSections({ sections }),
+    projectIconTargets: structural.projectIconTargets,
+    shortcutModel,
   };
 }
 
+function workspaceSections(
+  input: {
+    groupMode: SidebarGroupMode;
+    collapsedProjectKeys: ReadonlySet<string>;
+    collapsedWorkspaceGroupKeys: ReadonlySet<string>;
+  },
+  pinnedGroups: PinnedSidebarGroups,
+  workspaceGroups: SidebarWorkspaceGroup[],
+): SidebarShortcutSection[] {
+  if (input.groupMode === "project") {
+    return pinnedGroups.unpinnedProjects.map((project) => ({
+      workspaces: project.workspaces,
+      collapsed: input.collapsedProjectKeys.has(project.viewKey),
+    }));
+  }
+  return workspaceGroups.map((group) => ({
+    workspaces: group.rows,
+    // A headerless group has no control to collapse it.
+    collapsed: group.leading !== null && input.collapsedWorkspaceGroupKeys.has(group.key),
+  }));
+}
+
 /**
- * Project mode keeps its project headers and groups nothing; status mode groups the rows.
- *
- * A starred row is hoisted into the Favorites section, which only status mode renders, so only
- * status mode drops it from its groups. Dropping it in project mode too would hide the row
- * everywhere: project mode has no Favorites section to move it to.
+ * Project mode keeps its project headers and groups nothing; status mode groups the rows; no
+ * grouping puts every row in one group that has no header.
  */
 function buildWorkspaceGroups(
-  input: SidebarProjectionInput,
+  input: {
+    groupMode: SidebarGroupMode;
+    projectNamesByViewKey: Map<string, string>;
+    workspaceSort: SidebarSort;
+    workspaceSortSupported: boolean;
+    t: TFunction;
+  },
   unpinnedWorkspaces: SidebarWorkspaceEntry[],
-  favoriteWorkspaceKeys: ReadonlySet<string>,
 ): SidebarWorkspaceGroup[] {
   switch (input.groupMode) {
     case "project":
-      return [];
+      return EMPTY_WORKSPACE_GROUPS;
     case "status":
       return statusWorkspaceGroups(
-        buildStatusGroups(
-          withoutFavoriteWorkspaces(unpinnedWorkspaces, favoriteWorkspaceKeys),
-          input.projectNamesByViewKey,
-          input.t,
-        ),
+        buildStatusGroups(unpinnedWorkspaces, input.projectNamesByViewKey, input.t),
       );
+    case "none":
+      return unpinnedWorkspaces.length === 0
+        ? EMPTY_WORKSPACE_GROUPS
+        : [
+            {
+              key: UNGROUPED_GROUP_KEY,
+              label: "",
+              rows: sortUngroupedWorkspaces(
+                unpinnedWorkspaces,
+                resolveUngroupedSortForHosts(input.workspaceSort, input.workspaceSortSupported),
+                input.projectNamesByViewKey,
+              ),
+              leading: null,
+            },
+          ];
   }
 }

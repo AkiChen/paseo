@@ -17,7 +17,10 @@ export const SIDEBAR_PEEK_MIN_TRIGGER_WIDTH = 8;
 // The title row and the workspace tab row own the pointer; the peek must not
 // open while the pointer is over either of them.
 export const SIDEBAR_PEEK_TOP_EXCLUSION_HEIGHT =
-  HEADER_INNER_HEIGHT + WORKSPACE_SECONDARY_HEADER_HEIGHT.md;
+  HEADER_INNER_HEIGHT +
+  (typeof WORKSPACE_SECONDARY_HEADER_HEIGHT === "number"
+    ? WORKSPACE_SECONDARY_HEADER_HEIGHT
+    : (WORKSPACE_SECONDARY_HEADER_HEIGHT.md ?? 0));
 
 export interface SidebarPeekControls {
   /** False on compact layouts and while the sidebar is pinned open. */

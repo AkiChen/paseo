@@ -1,7 +1,7 @@
 import type { DiffDocumentProps, DiffFileSection } from "./types";
 
 export interface DocumentFileHeaderProps {
-  file: DiffFileSection;
+  file: Pick<DiffFileSection, "file" | "fileIndex" | "path" | "isCollapsed">;
   selectedPath: string | null;
   mode: DiffDocumentProps["mode"];
   /** Whether this header can fold its own body — see DiffSurfaceProps.collapsible. */

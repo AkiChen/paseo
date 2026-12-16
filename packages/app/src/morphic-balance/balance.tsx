@@ -1,12 +1,9 @@
+import { TextInput } from "react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
-import {
-  AdaptiveModalSheet,
-  AdaptiveTextInput,
-  type SheetHeader,
-} from "@/components/adaptive-modal-sheet";
+import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
 import { Button } from "@/components/ui/button";
 import { CONTROL_HEIGHTS } from "@/components/ui/control-geometry";
 import {
@@ -197,9 +194,8 @@ export function MorphicBalance() {
       >
         <Text style={styles.helper}>{t("workspace.morphicBalance.helper")}</Text>
         <Text style={styles.label}>{t("workspace.morphicBalance.tokenLabel")}</Text>
-        <AdaptiveTextInput
-          initialValue=""
-          resetKey={sheetVisible ? "open" : "closed"}
+        <TextInput
+          value={tokenDraft}
           onChangeText={setTokenDraft}
           placeholder={
             token

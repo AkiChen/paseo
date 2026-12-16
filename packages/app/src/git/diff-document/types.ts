@@ -1,17 +1,31 @@
 import type { ParsedDiffFile } from "@getpaseo/protocol/messages";
 import type { InlineReviewActions } from "@/review";
 import type { ReviewableDiffTarget } from "@/utils/diff-layout";
+import type { DiffHorizontalOffsets } from "./horizontal-offsets";
+
+export interface DiffScrollState {
+  verticalOffset: number;
+  horizontalOffsets: DiffHorizontalOffsets;
+}
 
 interface DiffDocumentBaseProps {
   files: ParsedDiffFile[];
   /** Scrollable space kept below the last line so a floating control never traps content. */
   contentInsetBottom?: number;
+  /** Preserves vertical and per-file horizontal scroll offsets across panel unmount/remount cycles. */
+  scrollStateRef?: { current: DiffScrollState };
   displayPreferences: {
     layout: "unified" | "split";
     wrapLines: boolean;
     codeFontSize: number;
     monoFontFamily: string;
   };
+}
+
+export interface WorkingDiffWorkspaceFileDragScope {
+  serverId: string;
+  workspaceId: string;
+  resolvePath: (path: string) => string;
 }
 
 export interface WorkingDiffMode {
@@ -22,7 +36,8 @@ export interface WorkingDiffMode {
   onFilePress?: (path: string) => void;
   focusPath?: string;
   focusRequestId?: number;
-  workspaceFileDragScope?: { serverId: string; workspaceId: string };
+  onFocusConsumed?: (requestKey: string) => void;
+  workspaceFileDragScope?: WorkingDiffWorkspaceFileDragScope;
   onOpenFile?: (path: string) => void;
   onOpenToSide?: (path: string) => void;
   onAddToChat?: (path: string) => void;
