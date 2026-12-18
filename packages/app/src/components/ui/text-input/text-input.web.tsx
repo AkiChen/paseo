@@ -14,6 +14,7 @@ export const EditingTextInput = forwardRef<EditingTextInputHandle, EditingTextIn
     const {
       initialValue = "",
       onChangeText,
+      onKeyPress,
       onPasteImages: _,
       onPasteError: __,
       variant: ___,
@@ -57,6 +58,13 @@ export const EditingTextInput = forwardRef<EditingTextInputHandle, EditingTextIn
       onChangeTextRef.current?.(nextText);
     }, []);
 
+    const handleKeyPress = useCallback<NonNullable<EditingTextInputProps["onKeyPress"]>>(
+      (event) => {
+        if (!isComposingRef.current) onKeyPress?.(event);
+      },
+      [onKeyPress],
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -97,6 +105,7 @@ export const EditingTextInput = forwardRef<EditingTextInputHandle, EditingTextIn
         ref={inputRef}
         defaultValue={initialTextRef.current}
         onChangeText={handleChangeText}
+        onKeyPress={onKeyPress ? handleKeyPress : undefined}
       />
     );
   },

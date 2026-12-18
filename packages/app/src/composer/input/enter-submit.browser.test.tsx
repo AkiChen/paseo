@@ -15,7 +15,7 @@ import type { SendShortcut } from "@/hooks/use-settings";
 import { HardwareKeyboardPresenceProvider, type HardwareKeyboardPresenceSource } from "@/keyboard";
 import { createHardwareKeyboardPresence } from "@/keyboard/internal/hardware-presence";
 import { ViewportProvider } from "@/shell-layout/viewport-provider";
-import { MessageInput } from "./input";
+import { MessageInput, type ComposerKeyPressEvent } from "./input";
 
 vi.stubGlobal("React", React);
 
@@ -53,6 +53,7 @@ function renderComposer(options: {
   pointer?: PointerCapabilitiesSource;
   hardwareKeyboard?: HardwareKeyboardPresenceSource;
   onSubmit: (payload: MessagePayload) => void;
+  onKeyPress?: (event: ComposerKeyPressEvent) => boolean;
 }) {
   const Harness = () => {
     const [value, setValue] = React.useState("");
@@ -70,6 +71,7 @@ function renderComposer(options: {
                   value={value}
                   onChangeText={setValue}
                   onSubmit={handleSubmit}
+                  onKeyPress={options.onKeyPress}
                   attachments={EMPTY_ATTACHMENTS}
                   cwd="/workspace"
                   attachmentMenuItems={EMPTY_MENU_ITEMS}
@@ -165,6 +167,85 @@ describe("MessageInput Enter-to-send across compact and desktop/touch capabiliti
     await userEvent.keyboard("{Enter}");
     await expect.element(textbox).toHaveValue("touch draft\n");
     expect(submitted).toEqual([]);
+  });
+
+  it("continues a list with Shift+Enter and leaves Enter to send", async () => {
+    const submitted: MessagePayload[] = [];
+    renderComposer({ onSubmit: (payload) => submitted.push(payload) });
+    const textbox = page.getByRole("textbox", { name: "Message agent..." });
+    await textbox.click();
+    await userEvent.type(textbox, "1. first");
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    await expect.element(textbox).toHaveValue("1. first\n2. ");
+    await userEvent.type(textbox, "second");
+    await userEvent.keyboard("{Enter}");
+    expect(submitted[0]?.text).toBe("1. first\n2. second");
+  });
+
+  it("supports list indentation with Tab and preserves Mod+Enter sending", async () => {
+    const submitted: MessagePayload[] = [];
+    renderComposer({ sendShortcut: "mod-enter", onSubmit: (payload) => submitted.push(payload) });
+    const textbox = page.getByRole("textbox", { name: "Message agent..." });
+    await textbox.click();
+    await userEvent.type(textbox, "- first");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(textbox).toHaveValue("- first\n- ");
+    await userEvent.keyboard("{Tab}");
+    await expect.element(textbox).toHaveValue("- first\n    - ");
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect.element(textbox).toHaveValue("- first\n- ");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(textbox).toHaveValue("- first\n");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(submitted).toHaveLength(1);
+  });
+
+  it("lets autocomplete handle Tab and Enter before smart editing or sending", async () => {
+    const submitted: MessagePayload[] = [];
+    const handled: string[] = [];
+    const onKeyPress = (event: ComposerKeyPressEvent) => {
+      if (event.key !== "Tab" && event.key !== "Enter") return false;
+      handled.push(event.key);
+      event.preventDefault();
+      return true;
+    };
+    renderComposer({ onSubmit: (payload) => submitted.push(payload), onKeyPress });
+    const textbox = page.getByRole("textbox", { name: "Message agent..." });
+    await textbox.click();
+    await userEvent.type(textbox, "- @file");
+    await userEvent.keyboard("{Tab}{Enter}");
+    await expect.element(textbox).toHaveValue("- @file");
+    expect(handled).toEqual(["Tab", "Enter"]);
+    expect(submitted).toEqual([]);
+  });
+
+  it("ignores Enter and Tab during Chinese IME composition", async () => {
+    const submitted: MessagePayload[] = [];
+    renderComposer({ onSubmit: (payload) => submitted.push(payload) });
+    const textbox = page.getByRole("textbox", { name: "Message agent..." });
+    await textbox.click();
+    await userEvent.type(textbox, "- text");
+    const element = textbox.element() as HTMLTextAreaElement;
+    element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    for (const key of ["Enter", "Tab"]) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      });
+      element.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    // Some IMEs omit the composing flag during the confirmation key event.
+    const confirm = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    element.dispatchEvent(confirm);
+    expect(confirm.defaultPrevented).toBe(false);
+    element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "中文" }));
+    await expect.element(textbox).toHaveValue("- text");
+    expect(submitted).toEqual([]);
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    await expect.element(textbox).toHaveValue("- text\n- ");
   });
 
   // Keep this last: getIsElectron() latches true once window.paseoDesktop is observed.

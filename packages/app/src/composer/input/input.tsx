@@ -98,6 +98,7 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { useComposerKeyboardScope } from "@/composer/keyboard-scope";
 import { RenderProfile } from "@/utils/render-profiler";
 import { useComposerHeight } from "./height";
+import { resolveSmartIndent, resolveSmartNewline } from "./smart-editing";
 import { ComposerInputPresentation } from "./presentation";
 import { resolveComposerInputMode, type ComposerInputMode } from "@/composer/input-mode";
 import { pasteLinkedClipboardText } from "@/composer/pasted-text";
@@ -470,6 +471,8 @@ function SendButtonContent({
 interface DesktopKeyPressContext {
   onKeyPressCallback: ((event: ComposerKeyPressEvent) => boolean) | undefined;
   input: ComposerKeyPressEvent["input"];
+  replaceText: MessageInputRef["replaceText"];
+  smartEditing: boolean;
   submitOnEnter: boolean;
   sendShortcut: SendShortcut;
   isAgentRunning: boolean;
@@ -479,6 +482,18 @@ interface DesktopKeyPressContext {
   disabled: boolean;
   handleAlternateSendAction: () => void;
   handleDefaultSendAction: () => void;
+}
+
+function applySmartEditing(event: WebTextInputKeyPressEvent, ctx: DesktopKeyPressContext): void {
+  const { key, shiftKey, metaKey, ctrlKey, altKey } = event.nativeEvent;
+  if (!ctx.smartEditing || ctx.disabled || metaKey || ctrlKey || altKey) return;
+  const edit =
+    key === "Tab"
+      ? resolveSmartIndent(ctx.input, Boolean(shiftKey))
+      : resolveSmartNewline(ctx.input);
+  if (!edit) return;
+  event.preventDefault();
+  ctx.replaceText(edit.text, edit.selection);
 }
 
 function handleDesktopKeyPressImpl(
@@ -499,6 +514,10 @@ function handleDesktopKeyPressImpl(
     if (handled) return;
   }
 
+  if (event.nativeEvent.key === "Tab") {
+    applySmartEditing(event, ctx);
+    return;
+  }
   if (event.nativeEvent.key !== "Enter") return;
 
   const action = resolveMessageInputEnterAction({
@@ -510,7 +529,10 @@ function handleDesktopKeyPressImpl(
     isAgentRunning: ctx.isAgentRunning,
     onQueue: ctx.onQueue,
   });
-  if (action === null) return;
+  if (action === null) {
+    applySmartEditing(event, ctx);
+    return;
+  }
 
   if (ctx.isSubmitDisabled || ctx.isSubmitLoading || ctx.disabled) return;
   event.preventDefault();
@@ -1946,6 +1968,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             valueRef.current,
             selectionRef.current,
           ),
+          replaceText,
+          smartEditing: isWeb && shouldSubmitOnEnter && !readOnly,
           submitOnEnter: shouldSubmitOnEnter,
           sendShortcut,
           isAgentRunning,
@@ -1960,6 +1984,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       [
         shouldHandleKeyPress,
         onKeyPressCallback,
+        replaceText,
+        readOnly,
         shouldSubmitOnEnter,
         sendShortcut,
         isAgentRunning,
