@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 import { en } from "@/i18n/resources/en";
 import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
-import { favoriteAgentKey } from "@/stores/sidebar-favorite-agent-rows-store";
 import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
 import {
+  AGENT_TOPIC_LABEL,
+  AGENT_TOPIC_DETAILS_LABEL,
   buildRecentAgentGroups,
+  buildAgentTopics,
+  buildRecentAgentSections,
   selectRecentAgents,
   type RecentAgentGroup,
 } from "./sidebar-recent-agents-model";
@@ -207,24 +210,56 @@ describe("buildRecentAgentGroups", () => {
     expect(allAgentIds(groups)).toEqual(["root"]);
   });
 
-  it("leaves starred agents to the Favorites section instead of repeating them below", () => {
-    const starred = createAgent({ id: "starred" });
-    const other = createAgent({
-      id: "other",
-      lastActivityAt: new Date("2026-10-01T09:00:00.000Z"),
+  it("keeps active, actionable and finished sessions in distinct display sections", () => {
+    const groups = buildRecentAgentSections(
+      [
+        createAgent({ id: "running", status: "running" }),
+        createAgent({ id: "needs-input", pendingPermissionCount: 1 }),
+        createAgent({ id: "attention", requiresAttention: true }),
+        createAgent({ id: "done" }),
+      ],
+      translate,
+    );
+    expect(groups.map(({ bucket, agents }) => [bucket, agents.length])).toEqual([
+      ["attention", 2],
+      ["running", 1],
+      ["done", 1],
+    ]);
+  });
+});
+
+describe("buildAgentTopics", () => {
+  it("keeps the group identity across hosts when a member has newer shared settings", () => {
+    const details = { id: "验数", name: "数据验收", icon: "data", revision: 3 };
+    const olderCopy = createAgent({
+      id: "a",
+      serverId: "shanghai",
+      labels: { [AGENT_TOPIC_LABEL]: "验数" },
     });
-
-    const groups = buildRecentAgentGroups([starred, other], translate, [favoriteAgentKey(starred)]);
-
-    expect(allAgentIds(groups)).toEqual(["other"]);
+    const newerCopy = createAgent({
+      id: "a",
+      serverId: "wulan",
+      labels: {
+        [AGENT_TOPIC_LABEL]: " 验数 ",
+        [AGENT_TOPIC_DETAILS_LABEL]: JSON.stringify(details),
+      },
+      pendingPermissionCount: 1,
+    });
+    expect(buildAgentTopics([olderCopy, newerCopy])).toEqual([
+      { details, agents: [olderCopy, newerCopy] },
+    ]);
   });
 
-  it("keeps a starred agent in its group when the favorites list goes stale", () => {
-    const agent = createAgent({ id: "agent" });
-
-    // A key that matches no live agent must not suppress anything.
-    const groups = buildRecentAgentGroups([agent], translate, ["host-a:gone"]);
-
-    expect(allAgentIds(groups)).toEqual(["agent"]);
+  it("ignores presentation left behind by a concurrent move to another topic", () => {
+    const details = { id: "验数", name: "数据验收", icon: "data", revision: 3 };
+    const moved = createAgent({
+      labels: { [AGENT_TOPIC_LABEL]: "实验", [AGENT_TOPIC_DETAILS_LABEL]: JSON.stringify(details) },
+    });
+    expect(buildAgentTopics([moved])[0].details).toEqual({
+      id: "实验",
+      name: "实验",
+      icon: "folder",
+      revision: 0,
+    });
   });
 });

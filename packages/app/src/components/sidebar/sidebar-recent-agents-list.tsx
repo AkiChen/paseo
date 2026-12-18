@@ -1,8 +1,12 @@
-import { Archive, CircleAlert, CircleCheck, CircleDot, CircleX, Trash2 } from "lucide-react-native";
-import { memo, useCallback, useMemo, useState } from "react";
+import Eye from "lucide-react-native/icons/eye";
+import { Archive, Folder, FolderOpen, Trash2 } from "lucide-react-native";
+import Pencil from "lucide-react-native/icons/pencil";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { AdaptiveRenameModal } from "@/components/rename-modal";
+import { DensityIcon } from "@/components/ui/density-icon";
 import { AgentStatusDot } from "@/components/agent-status-dot";
 import { getModelIcon } from "@/components/model-icons";
 import { SidebarAgentListSkeleton } from "@/components/sidebar-agent-list-skeleton";
@@ -15,12 +19,16 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { MenuSubTrigger } from "@/components/ui/menu";
+import { useOptionalToast } from "@/contexts/toast-context";
 import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
+import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { useDeleteAgent, type DeleteAgentInput } from "@/hooks/use-delete-agent";
-import { useHosts } from "@/runtime/host-runtime";
 import { useHostProjects } from "@/projects/host-projects";
+import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceFields } from "@/stores/session-store-hooks";
 import {
@@ -30,6 +38,7 @@ import {
 import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
 import { FavoriteMenuItemContent } from "@/components/sidebar/favorite-menu-item";
 import { SidebarStarBadge } from "@/components/sidebar/sidebar-star-badge";
+import { SidebarGroupChevron } from "@/components/sidebar/sidebar-group-header";
 import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-header";
 import { SidebarAgentUsage } from "@/components/sidebar/sidebar-agent-usage";
 import { SidebarGroupToggleRow } from "@/components/sidebar/sidebar-group-toggle-row";
@@ -37,33 +46,42 @@ import { useLimitedSidebarGroup } from "@/components/sidebar/use-limited-sidebar
 import { deriveIdentityColorName, identityForeground } from "@/styles/identity-colors";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { confirmDialog } from "@/utils/confirm-dialog";
-import { deriveSidebarStateBucket, type SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
-import { buildRecentAgentGroups } from "./sidebar-recent-agents-model";
+import {
+  AGENT_TOPIC_DETAILS_LABEL,
+  AGENT_TOPIC_ID_LABEL,
+  AGENT_TOPIC_LABEL,
+  AGENT_TOPIC_MAX_LENGTH,
+  type AgentTopicDetails,
+  buildAgentTopics,
+  buildRecentAgentSections,
+  type RecentAgentGroup,
+  getAgentTopicId,
+  getRecentAgentBucket,
+  selectRecentAgents,
+} from "./sidebar-recent-agents-model";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 
 const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 const destructiveColorMapping = (theme: Theme) => ({ color: theme.colors.destructive });
-const needsInputColorMapping = (theme: Theme) => ({ color: theme.colors.statusDotWarning });
-const failedColorMapping = (theme: Theme) => ({ color: theme.colors.statusDotDanger });
-const attentionColorMapping = (theme: Theme) => ({ color: theme.colors.statusDotSuccess });
-const runningColorMapping = (theme: Theme) => ({ color: theme.colors.statusDotRunning });
 const mutedRefreshMapping = (theme: Theme) => ({
   tintColor: theme.colors.foregroundMuted,
   colors: [theme.colors.foregroundMuted],
 });
 const ThemedRefreshControl = withUnistyles(RefreshControl);
 const ThemedArchive = withUnistyles(Archive);
+const ThemedPencil = withUnistyles(Pencil);
 const ThemedTrash = withUnistyles(Trash2);
-const ThemedCircleAlert = withUnistyles(CircleAlert);
-const ThemedCircleCheck = withUnistyles(CircleCheck);
-const ThemedCircleDot = withUnistyles(CircleDot);
-const ThemedCircleX = withUnistyles(CircleX);
 const archiveLeadingIcon = <ThemedArchive size={14} uniProps={foregroundMutedColorMapping} />;
+const renameLeadingIcon = <ThemedPencil size={14} uniProps={foregroundMutedColorMapping} />;
 const deleteLeadingIcon = <ThemedTrash size={14} uniProps={destructiveColorMapping} />;
 
 /** A favorite is always resolved from the aggregated list, so its workspace is known. */
 type FavoriteAgent = AggregatedAgent & { workspaceId: string };
+
+type AgentNameEditor =
+  | { kind: "topic"; target: DeleteAgentInput }
+  | { kind: "renameTopic"; topicId: string; currentTitle: string };
 
 interface SidebarRecentAgentsListProps {
   /** Whether the sidebar is on screen. Directory demand is only held while it is. */
@@ -86,7 +104,7 @@ export function SidebarRecentAgentsList({
   const hosts = useHosts();
   const serverIds = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
   const projects = useHostProjects(serverIds);
-  const projectKeysByWorkspace = useMemo(
+  const projectKeyByWorkspace = useMemo(
     () =>
       new Map(
         projects.flatMap((project) =>
@@ -104,29 +122,17 @@ export function SidebarRecentAgentsList({
   const toggleFavoriteAgent = useSidebarFavoriteAgentsStore((state) => state.toggleFavoriteAgent);
   const favoriteAgentIdSet = useMemo(() => new Set(favoriteAgentIds), [favoriteAgentIds]);
 
-  // Starred agents get their own block above the status groups, the way Pinned sits above the
-  // workspace list. The star is the membership test, so nothing has to be pruned when an agent
-  // is archived out of the list; a starred agent that is no longer recent simply stops
-  // resolving. A starred agent appears here and nowhere else — `groups` is built with these same
-  // keys — so unstarring it puts it back in its status group.
   const favoriteAgents = useMemo<FavoriteAgent[]>(() => {
-    const agentsByKey = new Map(agents.map((agent) => [favoriteAgentKey(agent), agent] as const));
+    const agentsByKey = new Map(
+      selectRecentAgents(agents).map((agent) => [favoriteAgentKey(agent), agent] as const),
+    );
     return favoriteAgentIds.flatMap((key) => {
       const agent = agentsByKey.get(key);
-      return agent && agent.workspaceId ? [{ ...agent, workspaceId: agent.workspaceId }] : [];
+      return agent?.workspaceId && !getAgentTopicId(agent)
+        ? [{ ...agent, workspaceId: agent.workspaceId }]
+        : [];
     });
   }, [agents, favoriteAgentIds]);
-  // The keys the Favorites section actually draws, not every stored star: a star whose agent no
-  // longer resolves has no row up there to move to, so its row must stay in its status group.
-  const renderedFavoriteKeys = useMemo(
-    () => favoriteAgents.map((agent) => favoriteAgentKey(agent)),
-    [favoriteAgents],
-  );
-  const groups = useMemo(
-    () => buildRecentAgentGroups(agents, t, renderedFavoriteKeys),
-    [agents, t, renderedFavoriteKeys],
-  );
-
   const favoritesCollapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedFavorites);
   const toggleFavoritesCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleFavoritesCollapsed,
@@ -140,6 +146,80 @@ export function SidebarRecentAgentsList({
   );
   const selectedAgentKey =
     activeServerId && focusedAgentId ? `${activeServerId}:${focusedAgentId}` : null;
+  const topics = useMemo(() => buildAgentTopics(agents), [agents]);
+  const groups = useMemo(
+    () =>
+      buildRecentAgentSections(
+        agents.filter((agent) => !getAgentTopicId(agent)),
+        t,
+      ),
+    [agents, t],
+  );
+  const topicChoices = useMemo(() => topics.map((topic) => topic.details), [topics]);
+  const expandedSections = useSidebarCollapsedSectionsStore((state) => state.expandedAgentSections);
+  const setSectionExpanded = useSidebarCollapsedSectionsStore(
+    (state) => state.setAgentSectionExpanded,
+  );
+  const [nameEditor, setNameEditor] = useState<AgentNameEditor | null>(null);
+  const isRenamingTopic = nameEditor?.kind === "renameTopic";
+  const selectedTopicId = topics.find((topic) =>
+    topic.agents.some((agent) => favoriteAgentKey(agent) === selectedAgentKey),
+  )?.details.id;
+  useEffect(() => {
+    if (selectedTopicId) setSectionExpanded(topicSectionKey(selectedTopicId), true);
+  }, [selectedAgentKey, selectedTopicId, setSectionExpanded]);
+
+  const saveAgentTopic = useCallback(
+    async (target: DeleteAgentInput, topic: AgentTopicDetails | null) => {
+      const client = getHostRuntimeStore().getClient(target.serverId);
+      if (!client) throw new Error(t("workspace.terminal.hostDisconnected"));
+      await client.updateAgent(target.agentId, {
+        labels: {
+          [AGENT_TOPIC_LABEL]: topic?.name ?? "",
+          [AGENT_TOPIC_ID_LABEL]: topic?.id ?? "",
+          [AGENT_TOPIC_DETAILS_LABEL]: topic ? JSON.stringify(topic) : "",
+        },
+      });
+      if (topic) setSectionExpanded(topicSectionKey(topic.id), true);
+    },
+    [setSectionExpanded, t],
+  );
+
+  async function renameTopic(topicId: string, name: string) {
+    const topic = topics.find(({ details }) => details.id === topicId);
+    if (!topic) throw new Error(t("sidebar.agents.topicUpdateFailed"));
+    const details = { ...topic.details, name, revision: topic.details.revision + 1 };
+    if (topics.some(({ details: other }) => other.id !== topicId && other.name === details.name)) {
+      throw new Error(t("sidebar.agents.topicNameTaken"));
+    }
+    const targets = topic.agents.map((agent) => ({
+      agentId: agent.id,
+      label: agent.serverLabel,
+      client: getHostRuntimeStore().getClient(agent.serverId),
+    }));
+    const offlineHosts = new Set(
+      targets.filter(({ client }) => !client?.isConnected).map(({ label }) => label),
+    );
+    if (offlineHosts.size) {
+      throw new Error(t("sidebar.agents.topicSaveFailed", { hosts: [...offlineHosts].join(", ") }));
+    }
+    // Touch only presentation. A concurrent move keeps its membership even if it wins before
+    // this write reaches that agent.
+    const labels = { [AGENT_TOPIC_DETAILS_LABEL]: JSON.stringify(details) };
+    const results = await Promise.allSettled(
+      targets.map(async ({ agentId, client }) => {
+        if (!client) throw new Error(t("workspace.terminal.hostDisconnected"));
+        await client.updateAgent(agentId, { labels });
+      }),
+    );
+    const failedHosts = new Set(
+      targets.filter((_, i) => results[i].status === "rejected").map(({ label }) => label),
+    );
+    if (failedHosts.size) {
+      throw new Error(t("sidebar.agents.topicSaveFailed", { hosts: [...failedHosts].join(", ") }));
+    }
+  }
+
   const [favoritesExpanded, setFavoritesExpanded] = useState(false);
   const toggleFavoritesExpanded = useCallback(
     () => setFavoritesExpanded((current) => !current),
@@ -172,7 +252,7 @@ export function SidebarRecentAgentsList({
     return <SidebarAgentListSkeleton />;
   }
 
-  if (groups.length === 0) {
+  if (!groups.length && !topics.length) {
     return (
       <View style={styles.empty} testID="sidebar-recent-agents-empty">
         <Text style={styles.emptyText}>{t("sidebar.agents.empty")}</Text>
@@ -180,96 +260,223 @@ export function SidebarRecentAgentsList({
     );
   }
 
-  return (
-    <ScrollView
-      style={styles.list}
-      contentContainerStyle={styles.listContent}
-      showsVerticalScrollIndicator={false}
-      testID="sidebar-recent-agents-scroll"
-      refreshControl={refreshControl}
-    >
-      {favoriteAgents.length > 0 ? (
-        <View style={styles.favoriteSection} testID="sidebar-recent-agents-favorites">
-          <SidebarSectionHeader
-            title={t("sidebar.favorites.title")}
-            collapsed={favoritesCollapsed}
-            onToggle={toggleFavoritesCollapsed}
-            testID="sidebar-recent-agents-favorites-header"
-          />
-          {favoritesCollapsed
-            ? null
-            : visibleFavoriteAgents.map((agent) => (
-                <SidebarRecentAgentRow
-                  key={`${agent.serverId}:${agent.id}`}
-                  agent={agent}
-                  projectViewKey={projectKeysByWorkspace.get(
-                    `${agent.serverId}:${agent.workspaceId}`,
-                  )}
-                  onArchive={archiveAgent}
-                  onDelete={deleteAgent}
-                  onBeforeNavigate={onBeforeNavigate}
-                  isFavorite
-                  isSelected={selectedAgentKey === `${agent.serverId}:${agent.id}`}
-                  onToggleFavorite={toggleFavoriteAgent}
-                />
-              ))}
-          {!favoritesCollapsed && canToggleFavorites ? (
-            <SidebarGroupToggleRow
-              expanded={favoritesExpanded}
-              onPress={toggleFavoritesExpanded}
-              testID="sidebar-recent-agents-favorites-show-more"
-            />
-          ) : null}
-        </View>
-      ) : null}
-      {groups.map((group) => (
-        <View key={group.bucket} style={styles.group}>
-          <RecentAgentGroupHeader bucket={group.bucket} label={group.label} />
-          {group.agents.map((agent) => (
-            <SidebarRecentAgentRow
-              key={`${agent.serverId}:${agent.id}`}
-              agent={agent}
-              projectViewKey={projectKeysByWorkspace.get(`${agent.serverId}:${agent.workspaceId}`)}
-              onArchive={archiveAgent}
-              onDelete={deleteAgent}
-              onBeforeNavigate={onBeforeNavigate}
-              isFavorite={favoriteAgentIdSet.has(favoriteAgentKey(agent))}
-              isSelected={selectedAgentKey === `${agent.serverId}:${agent.id}`}
-              onToggleFavorite={toggleFavoriteAgent}
-            />
-          ))}
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
-
-function RecentAgentGroupHeader({ bucket, label }: { bucket: SidebarStateBucket; label: string }) {
-  return (
-    <View style={styles.groupHeader} testID={`sidebar-recent-agents-group-${bucket}`}>
-      <View style={styles.groupIconSlot}>
-        <RecentAgentGroupIcon bucket={bucket} />
-      </View>
-      <Text numberOfLines={1} style={styles.groupTitle}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-function RecentAgentGroupIcon({ bucket }: { bucket: SidebarStateBucket }) {
-  switch (bucket) {
-    case "needs_input":
-      return <ThemedCircleAlert size={14} uniProps={needsInputColorMapping} />;
-    case "failed":
-      return <ThemedCircleX size={14} uniProps={failedColorMapping} />;
-    case "attention":
-      return <ThemedCircleCheck size={14} uniProps={attentionColorMapping} />;
-    case "running":
-      return <ThemedCircleDot size={14} uniProps={runningColorMapping} />;
-    case "done":
-      return <ThemedCircleCheck size={14} uniProps={foregroundMutedColorMapping} />;
+  function renderAgent(agent: AggregatedAgent, section?: "favorite" | "topic") {
+    const key = favoriteAgentKey(agent);
+    return (
+      <SidebarRecentAgentRow
+        key={key}
+        agent={agent}
+        projectViewKey={projectKeyByWorkspace.get(`${agent.serverId}:${agent.workspaceId}`)}
+        onArchive={archiveAgent}
+        onDelete={deleteAgent}
+        onBeforeNavigate={onBeforeNavigate}
+        isFavorite={favoriteAgentIdSet.has(key)}
+        isSelected={selectedAgentKey === key}
+        onToggleFavorite={toggleFavoriteAgent}
+        topicChoices={topicChoices}
+        onSaveTopic={saveAgentTopic}
+        onEditName={setNameEditor}
+        showHost={section === "topic" && hosts.length > 1}
+        rowIdSuffix={section ? `-${section}` : ""}
+      />
+    );
   }
+
+  function renderStatusGroup(
+    group: RecentAgentGroup,
+    hasMultipleStatuses: boolean,
+    section?: "topic",
+  ) {
+    return (
+      <View
+        key={group.bucket}
+        style={styles.group}
+        testID={`sidebar-agents-status-${group.bucket}`}
+      >
+        {group.bucket !== "done" || hasMultipleStatuses ? (
+          <Text style={styles.groupTitle} testID={`sidebar-recent-agents-group-${group.bucket}`}>
+            {group.label}
+          </Text>
+        ) : null}
+        {group.agents.map((agent) => renderAgent(agent, section))}
+      </View>
+    );
+  }
+
+  return (
+    <>
+      <ScrollView
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        testID="sidebar-recent-agents-scroll"
+        refreshControl={refreshControl}
+      >
+        {favoriteAgents.length > 0 ? (
+          <View style={styles.favoriteSection} testID="sidebar-recent-agents-favorites">
+            <SidebarSectionHeader
+              title={t("sidebar.favorites.title")}
+              collapsed={favoritesCollapsed}
+              onToggle={toggleFavoritesCollapsed}
+              testID="sidebar-recent-agents-favorites-header"
+            />
+            {!favoritesCollapsed
+              ? visibleFavoriteAgents.map((agent) => renderAgent(agent, "favorite"))
+              : null}
+            {!favoritesCollapsed && canToggleFavorites ? (
+              <SidebarGroupToggleRow
+                expanded={favoritesExpanded}
+                onPress={toggleFavoritesExpanded}
+                testID="sidebar-recent-agents-favorites-show-more"
+              />
+            ) : null}
+          </View>
+        ) : null}
+        {topics.map((topic) => {
+          const { id, name } = topic.details;
+          const key = topicSectionKey(id);
+          const expanded = expandedSections.includes(key);
+          const statusGroups = buildRecentAgentSections(topic.agents, t);
+          return (
+            <View key={key} testID={`sidebar-agent-topic-section-${id}`}>
+              <AgentTopicHeader
+                id={id}
+                name={name}
+                expanded={expanded}
+                groups={statusGroups}
+                onToggle={() => setSectionExpanded(key, !expanded)}
+                onRename={() =>
+                  setNameEditor({ kind: "renameTopic", topicId: id, currentTitle: name })
+                }
+              />
+              {expanded ? (
+                <View style={styles.topicRows}>
+                  {statusGroups.map((group) =>
+                    renderStatusGroup(group, statusGroups.length > 1, "topic"),
+                  )}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+        {groups.length > 0 ? (
+          <View testID="sidebar-agents-ungrouped">
+            {topics.length > 0 ? (
+              <View style={styles.ungroupedDivider}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerTitle}>{t("sidebar.agents.ungrouped")}</Text>
+                <View style={styles.dividerLine} />
+              </View>
+            ) : null}
+            {groups.map((group) => renderStatusGroup(group, groups.length > 1))}
+          </View>
+        ) : null}
+      </ScrollView>
+      <AdaptiveRenameModal
+        visible={nameEditor !== null}
+        title={t(
+          isRenamingTopic ? "sidebar.agents.renameTopic" : "sidebar.agents.createTopic",
+        )}
+        initialValue={nameEditor && nameEditor.kind !== "topic" ? nameEditor.currentTitle : ""}
+        maxLength={AGENT_TOPIC_MAX_LENGTH}
+        submitLabel={t(
+          isRenamingTopic
+            ? "workspace.tabs.menu.rename"
+            : "sidebar.agents.createTopic",
+        )}
+        onClose={() => setNameEditor(null)}
+        onSubmit={async (name) => {
+          if (!nameEditor) return;
+          if (nameEditor.kind === "topic") {
+            const title = name.trim().normalize("NFC");
+            const existing = topicChoices.find((topic) => topic.name === title);
+            const id = topicChoices.some((topic) => topic.id === title)
+              ? crypto.randomUUID()
+              : title;
+            await saveAgentTopic(
+              nameEditor.target,
+              existing ?? { id, name: title, icon: "folder", revision: 0 },
+            );
+            return;
+          }
+          await renameTopic(nameEditor.topicId, name.trim().normalize("NFC"));
+        }}
+        testID={
+          isRenamingTopic ? "sidebar-agent-topic-rename" : "sidebar-agent-topic-create"
+        }
+      />
+    </>
+  );
+}
+
+function topicSectionKey(id: string): string {
+  return `topic:${id}`;
+}
+
+function AgentTopicHeader({
+  id,
+  name,
+  expanded,
+  groups,
+  onToggle,
+  onRename,
+}: {
+  id: string;
+  name: string;
+  expanded: boolean;
+  groups: readonly RecentAgentGroup[];
+  onToggle: () => void;
+  onRename: () => void;
+}) {
+  const { t } = useTranslation();
+  const statuses = groups.filter(({ bucket }) => bucket !== "done");
+  const summary = statuses
+    .map(({ bucket, agents }) => `${getStatusBucketLabel(bucket, t)} ${agents.length}`)
+    .join(", ");
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        accessibilityRole="button"
+        accessibilityLabel={expanded || !summary ? name : `${name}, ${summary}`}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        onPress={onToggle}
+        style={({ hovered }) => [styles.topicHeader, hovered && styles.rowHovered]}
+        testID={`sidebar-agent-topic-${id}`}
+      >
+        <View aria-hidden style={styles.groupIconSlot}>
+          <DensityIcon icon={expanded ? FolderOpen : Folder} size="sm" color="foregroundMuted" />
+        </View>
+        <Text numberOfLines={1} style={styles.topicName}>
+          {name}
+        </Text>
+        {!expanded && statuses.length > 0 ? (
+          <View aria-hidden style={styles.topicCounts}>
+            {statuses.map(({ bucket: status, agents }) => (
+              <View
+                key={status}
+                style={styles.topicCount}
+                testID={`sidebar-agent-topic-count-${status}`}
+              >
+                {status === "attention" ? (
+                  <DensityIcon icon={Eye} size="sm" color="foregroundMuted" />
+                ) : (
+                  <StatusRing />
+                )}
+                <Text style={styles.topicCountText}>{agents.length}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <SidebarGroupChevron collapsed={!expanded} color="foregroundMuted" />
+      </ContextMenuTrigger>
+      <ContextMenuContent align="start" width={200}>
+        <ContextMenuItem leading={renameLeadingIcon} onSelect={onRename}>
+          {t("sidebar.agents.renameTopic")}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
 }
 
 const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
@@ -281,6 +488,11 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
   isFavorite = false,
   isSelected = false,
   onToggleFavorite,
+  topicChoices,
+  onSaveTopic,
+  onEditName,
+  showHost,
+  rowIdSuffix,
 }: {
   agent: AggregatedAgent;
   projectViewKey?: string;
@@ -291,8 +503,14 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
   /** This agent is the one behind the active workspace tab, so the row paints the selected state. */
   isSelected?: boolean;
   onToggleFavorite?: (agentKey: string) => void;
+  topicChoices: readonly AgentTopicDetails[];
+  onSaveTopic: (target: DeleteAgentInput, topic: AgentTopicDetails | null) => Promise<void>;
+  onEditName: (editor: AgentNameEditor) => void;
+  showHost: boolean;
+  rowIdSuffix: string;
 }) {
   const { t } = useTranslation();
+  const toast = useOptionalToast();
   const favorite = FavoriteMenuItemContent({ isFavorite });
   const timeAgo = useCompactTimeAgo(agent.lastActivityAt);
   const [isBusy, setIsBusy] = useState(false);
@@ -311,17 +529,32 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
     agent.workspaceId ?? null,
     (workspace) => workspace.gitRuntime?.currentBranch?.trim() || null,
   );
-  const subtitle = currentBranch === "HEAD" ? null : currentBranch;
+  const branch = currentBranch === "HEAD" ? null : currentBranch;
+  const hostLabel = showHost ? agent.serverLabel : null;
+  const subtitle = [branch, hostLabel].filter(Boolean).join(" · ");
   const target = useMemo(
     () => ({ serverId: agent.serverId, agentId: agent.id }),
     [agent.serverId, agent.id],
   );
-  const statusBucket = deriveSidebarStateBucket({
-    status: agent.status,
-    requiresAttention: Boolean(agent.requiresAttention),
-    attentionReason: agent.attentionReason ?? null,
-    pendingPermissionCount: agent.pendingPermissionCount ?? 0,
-  });
+  const statusBucket = getRecentAgentBucket(agent);
+  const topicId = getAgentTopicId(agent);
+  const currentTopic = topicChoices.find((topic) => topic.id === topicId);
+  const rowId = `${agent.serverId}-${agent.id}${rowIdSuffix}`;
+
+  const handleTopic = useCallback(
+    async (topic: AgentTopicDetails | null) => {
+      setIsBusy(true);
+      try {
+        await onSaveTopic(target, topic);
+      } catch (error) {
+        const message = t("sidebar.agents.topicUpdateFailed");
+        toast?.error(error instanceof Error ? `${message} · ${error.message}` : message);
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [onSaveTopic, t, target, toast],
+  );
 
   const handlePress = useCallback(() => {
     onBeforeNavigate?.();
@@ -382,58 +615,100 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger
-        accessibilityRole="button"
-        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
-        accessibilityState={accessibilityState}
-        aria-selected={isSelected}
-        onPress={handlePress}
-        style={rowStyle}
-        testID={`sidebar-recent-agent-${agent.serverId}-${agent.id}`}
-      >
-        <View style={styles.iconSlot}>
-          <ThemedProviderIcon size={ICON_SIZE.sm} uniProps={foregroundMutedColorMapping} />
-          {isFavorite ? <SidebarStarBadge /> : null}
-        </View>
-        <View style={styles.content}>
-          <Text numberOfLines={1} style={styles.title}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text
-              numberOfLines={1}
-              style={styles.subtitle(projectViewKey)}
-              testID={`sidebar-recent-agent-branch-${agent.serverId}-${agent.id}`}
+      <Tooltip delayDuration={500}>
+        <TooltipTrigger asChild>
+          <View>
+            <ContextMenuTrigger
+              accessibilityRole="button"
+              accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+              accessibilityState={accessibilityState}
+              aria-selected={isSelected}
+              accessibilityHint={timeAgo}
+              onPress={handlePress}
+              style={rowStyle}
+              testID={`sidebar-recent-agent-${rowId}`}
             >
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        <View style={styles.trailing}>
-          <Text style={styles.time}>{timeAgo}</Text>
-          <SidebarAgentUsage
-            usage={agent.usage}
-            model={agent.model}
-            testID={`sidebar-recent-agent-usage-${agent.serverId}-${agent.id}`}
-          />
-          <View style={styles.statusSlot}>
-            {statusBucket === "running" ? (
-              <StatusRing />
-            ) : (
-              <AgentStatusDot
-                status={agent.status}
-                requiresAttention={agent.requiresAttention}
-                attentionReason={agent.attentionReason}
-                pendingPermissionCount={agent.pendingPermissionCount}
-              />
-            )}
+              <View style={styles.iconSlot}>
+                <ThemedProviderIcon size={ICON_SIZE.sm} uniProps={foregroundMutedColorMapping} />
+                {isFavorite ? <SidebarStarBadge /> : null}
+              </View>
+              <View style={styles.content}>
+                <Text numberOfLines={1} style={styles.title}>
+                  {title}
+                </Text>
+                {subtitle ? (
+                  <Text numberOfLines={1} style={styles.subtitle}>
+                    {branch ? (
+                      <Text
+                        style={styles.branch(projectViewKey)}
+                        testID={`sidebar-recent-agent-branch-${rowId}`}
+                      >
+                        {branch}
+                      </Text>
+                    ) : null}
+                    {branch && hostLabel ? " · " : null}
+                    {hostLabel}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.trailing}>
+                <SidebarAgentUsage
+                  usage={agent.usage}
+                  model={agent.model}
+                  testID={`sidebar-recent-agent-usage-${rowId}`}
+                />
+                <View style={styles.statusSlot}>
+                  {statusBucket === "running" ? (
+                    <StatusRing />
+                  ) : (
+                    <AgentStatusDot
+                      status={agent.status}
+                      requiresAttention={agent.requiresAttention}
+                      attentionReason={agent.attentionReason}
+                      pendingPermissionCount={agent.pendingPermissionCount}
+                    />
+                  )}
+                </View>
+              </View>
+            </ContextMenuTrigger>
           </View>
-        </View>
-      </ContextMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="right" align="center">
+          <Text style={styles.time}>{timeAgo}</Text>
+        </TooltipContent>
+      </Tooltip>
       <ContextMenuContent
         align="start"
         width={220}
-        testID={`sidebar-recent-agent-menu-${agent.serverId}-${agent.id}`}
+        pages={[
+          {
+            id: "agent-topics",
+            title: t("sidebar.agents.moveToTopic"),
+            scrollable: true,
+            content: (
+              <>
+                <ContextMenuItem onSelect={() => onEditName({ kind: "topic", target })}>
+                  {t("sidebar.agents.newTopic")}
+                </ContextMenuItem>
+                {currentTopic ? (
+                  <ContextMenuItem onSelect={() => handleTopic(null)}>
+                    {t("sidebar.agents.removeFromTopic")}
+                  </ContextMenuItem>
+                ) : null}
+                {topicChoices.map((topic) => (
+                  <ContextMenuItem
+                    key={topic.id}
+                    disabled={topic.id === topicId}
+                    onSelect={() => handleTopic(topic)}
+                  >
+                    {topic.name}
+                  </ContextMenuItem>
+                ))}
+              </>
+            ),
+          },
+        ]}
+        testID={`sidebar-recent-agent-menu-${rowId}`}
       >
         <ContextMenuItem leading={archiveLeadingIcon} onSelect={handleArchive} disabled={isBusy}>
           {t("agentList.archiveSheet.archive")}
@@ -443,18 +718,21 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
             leading={favorite.leading}
             onSelect={handleToggleFavorite}
             disabled={isBusy}
-            testID={`sidebar-recent-agent-favorite-${agent.serverId}-${agent.id}`}
+            testID={`sidebar-recent-agent-favorite-${rowId}`}
           >
             {favorite.label}
           </ContextMenuItem>
         ) : null}
+        <MenuSubTrigger id="agent-topics" value={currentTopic?.name} disabled={isBusy}>
+          {t("sidebar.agents.moveToTopic")}
+        </MenuSubTrigger>
         <ContextMenuSeparator />
         <ContextMenuItem
           leading={deleteLeadingIcon}
           destructive
           onSelect={handleDelete}
           disabled={isBusy}
-          testID={`sidebar-recent-agent-delete-${agent.serverId}-${agent.id}`}
+          testID={`sidebar-recent-agent-delete-${rowId}`}
         >
           {isBusy ? t("agentDelete.deleting") : t("agentDelete.action")}
         </ContextMenuItem>
@@ -483,15 +761,55 @@ const styles = StyleSheet.create((theme) => ({
   group: {
     gap: theme.spacing[0.5],
   },
-  groupHeader: {
-    minHeight: 32,
+  topicHeader: {
+    minHeight: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1.5],
+    paddingHorizontal: theme.spacing[2],
+    borderRadius: theme.borderRadius.lg,
+    userSelect: "none",
+  },
+  topicName: {
+    flex: 1,
+    minWidth: 0,
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.base,
+  },
+  topicCounts: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1.5],
+  },
+  topicCount: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[0.5],
+  },
+  topicCountText: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    fontVariant: ["tabular-nums"],
+  },
+  topicRows: {
+    paddingLeft: theme.spacing[2],
+  },
+  ungroupedDivider: {
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[2],
-    paddingHorizontal: theme.spacing[2],
-    paddingTop: theme.spacing[3],
-    paddingBottom: theme.spacing[1],
-    userSelect: "none",
+    marginHorizontal: theme.spacing[2],
+    marginTop: theme.spacing[3],
+    marginBottom: theme.spacing[1],
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: theme.colors.border,
+  },
+  dividerTitle: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
   },
   groupIconSlot: {
     width: theme.iconSize.md,
@@ -502,7 +820,10 @@ const styles = StyleSheet.create((theme) => ({
   },
   groupTitle: {
     color: theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.base,
+    fontSize: theme.fontSize.sm,
+    paddingHorizontal: theme.spacing[2],
+    paddingTop: theme.spacing[1.5],
+    paddingBottom: theme.spacing[0.5],
   },
   row: {
     minHeight: 44,
@@ -539,12 +860,15 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foreground,
     fontSize: theme.fontSize.base,
   },
-  subtitle: (projectViewKey?: string) => ({
+  subtitle: {
     marginTop: 1,
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+  },
+  branch: (projectViewKey?: string) => ({
     color: projectViewKey
       ? identityForeground(deriveIdentityColorName(projectViewKey), theme.colorScheme)
       : theme.colors.foregroundMuted,
-    fontSize: theme.fontSize.sm,
   }),
   trailing: {
     flexDirection: "row",

@@ -1494,6 +1494,16 @@ export const ja: TranslationResources = {
     },
     agents: {
       empty: "最近のエージェントはありません",
+      ungrouped: "未分類",
+      moveToTopic: "トピックに移動",
+      newTopic: "新しいトピック…",
+      createTopic: "トピックを作成",
+      removeFromTopic: "トピックから外す",
+      renameTopic: "トピック名を変更",
+      topicNameTaken: "同じ名前のトピックが既にあります",
+      topicSaveFailed:
+        "{{hosts}} にトピック設定を保存できませんでした。接続してから再試行してください。",
+      topicUpdateFailed: "トピックを更新できませんでした",
     },
     display: {
       showBackground: "バックグラウンドを表示",

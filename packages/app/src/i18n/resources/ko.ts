@@ -1481,6 +1481,15 @@ export const ko: TranslationResources = {
     },
     agents: {
       empty: "최근 에이전트가 없습니다",
+      ungrouped: "그룹 없음",
+      moveToTopic: "주제로 이동",
+      newTopic: "새 주제…",
+      createTopic: "주제 만들기",
+      removeFromTopic: "주제에서 제거",
+      renameTopic: "주제 이름 변경",
+      topicNameTaken: "같은 이름의 주제가 이미 있습니다",
+      topicSaveFailed: "{{hosts}}에 주제 설정을 저장하지 못했습니다. 연결 후 다시 시도하세요.",
+      topicUpdateFailed: "주제를 업데이트할 수 없습니다",
     },
     display: {
       showBackground: "백그라운드 표시",

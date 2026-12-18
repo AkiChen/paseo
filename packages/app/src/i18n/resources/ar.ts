@@ -1478,6 +1478,15 @@ export const ar: TranslationResources = {
     },
     agents: {
       empty: "لا يوجد وكلاء حديثون",
+      ungrouped: "بلا مجموعة",
+      moveToTopic: "نقل إلى موضوع",
+      newTopic: "موضوع جديد…",
+      createTopic: "إنشاء موضوع",
+      removeFromTopic: "إزالة من الموضوع",
+      renameTopic: "إعادة تسمية الموضوع",
+      topicNameTaken: "يوجد موضوع بهذا الاسم",
+      topicSaveFailed: "تعذر حفظ إعدادات الموضوع على {{hosts}}. أعد المحاولة بعد الاتصال.",
+      topicUpdateFailed: "تعذر تحديث الموضوع",
     },
     display: {
       showBackground: "إظهار مساحات العمل في الخلفية",

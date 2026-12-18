@@ -1496,6 +1496,15 @@ export const ru: TranslationResources = {
     },
     agents: {
       empty: "Нет недавних агентов",
+      ungrouped: "Без группы",
+      moveToTopic: "Переместить в тему",
+      newTopic: "Новая тема…",
+      createTopic: "Создать тему",
+      removeFromTopic: "Убрать из темы",
+      renameTopic: "Переименовать тему",
+      topicNameTaken: "Тема с таким именем уже существует",
+      topicSaveFailed: "Не удалось сохранить тему на {{hosts}}. Повторите после подключения.",
+      topicUpdateFailed: "Не удалось обновить тему",
     },
     display: {
       showBackground: "Показать фоновые пространства",

@@ -1464,6 +1464,15 @@ export const zhCN: TranslationResources = {
     },
     agents: {
       empty: "暂无最近使用的 Agent",
+      ungrouped: "未分组",
+      moveToTopic: "移动到主题",
+      newTopic: "新建主题…",
+      createTopic: "新建主题",
+      removeFromTopic: "移出主题",
+      renameTopic: "重命名主题",
+      topicNameTaken: "已有同名主题",
+      topicSaveFailed: "主题设置未能保存到 {{hosts}}。请连接后重试。",
+      topicUpdateFailed: "无法更新主题",
     },
     display: {
       showBackground: "显示后台工作区",

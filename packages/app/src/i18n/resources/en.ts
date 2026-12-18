@@ -1486,6 +1486,15 @@ export const en = {
     },
     agents: {
       empty: "No recent agents",
+      ungrouped: "Ungrouped",
+      moveToTopic: "Move to topic",
+      newTopic: "New topic…",
+      createTopic: "Create topic",
+      removeFromTopic: "Remove from topic",
+      renameTopic: "Rename topic",
+      topicNameTaken: "A topic with this name already exists",
+      topicSaveFailed: "Topic settings could not be saved on {{hosts}}. Try again once connected.",
+      topicUpdateFailed: "Could not update topic",
     },
     display: {
       showBackground: "Show background",

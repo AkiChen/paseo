@@ -1506,6 +1506,16 @@ export const fr: TranslationResources = {
     },
     agents: {
       empty: "Aucun agent récent",
+      ungrouped: "Sans groupe",
+      moveToTopic: "Déplacer vers un sujet",
+      newTopic: "Nouveau sujet…",
+      createTopic: "Créer un sujet",
+      removeFromTopic: "Retirer du sujet",
+      renameTopic: "Renommer le sujet",
+      topicNameTaken: "Ce nom de sujet est déjà utilisé",
+      topicSaveFailed:
+        "Impossible d’enregistrer le sujet sur {{hosts}}. Réessayez après connexion.",
+      topicUpdateFailed: "Impossible de mettre à jour le sujet",
     },
     display: {
       showBackground: "Afficher les espaces en arrière-plan",

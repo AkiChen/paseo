@@ -18,6 +18,7 @@ import {
 function emptyState(): CollapsedProjectsState {
   return {
     collapsedProjectKeys: new Set(),
+    expandedAgentSections: [],
     collapsedWorkspaceGroupKeys: new Set(),
     collapsedPinned: false,
     collapsedFavorites: false,
@@ -43,6 +44,7 @@ describe("sidebar collapsed projects transitions", () => {
   it("serializes collapsed project keys for preference storage", () => {
     const state: CollapsedProjectsState = {
       collapsedProjectKeys: new Set(["project-a", "project-b"]),
+      expandedAgentSections: [],
       collapsedWorkspaceGroupKeys: new Set(["running"]),
       collapsedPinned: true,
       collapsedFavorites: true,
@@ -60,6 +62,15 @@ describe("sidebar collapsed projects transitions", () => {
       collapsedPlugins: false,
       expandedArchived: true,
     });
+  });
+
+  it("remembers expanded Agent sections across client launches", () => {
+    const state = { ...emptyState(), expandedAgentSections: ["topic:验数", "older-ungrouped"] };
+    const restored = mergePersistedCollapsedProjects(
+      serializeCollapsedProjects(state),
+      emptyState(),
+    );
+    expect(restored.expandedAgentSections).toEqual(state.expandedAgentSections);
   });
 
   it("toggles and restores the pinned section collapse flag", () => {

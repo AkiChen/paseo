@@ -1516,6 +1516,16 @@ export const es: TranslationResources = {
     },
     agents: {
       empty: "No hay agentes recientes",
+      ungrouped: "Sin grupo",
+      moveToTopic: "Mover al tema",
+      newTopic: "Nuevo tema…",
+      createTopic: "Crear tema",
+      removeFromTopic: "Quitar del tema",
+      renameTopic: "Renombrar tema",
+      topicNameTaken: "Ya existe un tema con este nombre",
+      topicSaveFailed:
+        "No se pudo guardar el tema en {{hosts}}. Inténtalo de nuevo cuando se conecten.",
+      topicUpdateFailed: "No se pudo actualizar el tema",
     },
     display: {
       showBackground: "Mostrar espacios en segundo plano",

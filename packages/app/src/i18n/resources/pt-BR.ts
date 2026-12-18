@@ -1506,6 +1506,16 @@ export const ptBR: TranslationResources = {
     },
     agents: {
       empty: "Nenhum agente recente",
+      ungrouped: "Sem grupo",
+      moveToTopic: "Mover para tópico",
+      newTopic: "Novo tópico…",
+      createTopic: "Criar tópico",
+      removeFromTopic: "Remover do tópico",
+      renameTopic: "Renomear tópico",
+      topicNameTaken: "Já existe um tópico com esse nome",
+      topicSaveFailed:
+        "Não foi possível salvar o tópico em {{hosts}}. Tente novamente após conectar.",
+      topicUpdateFailed: "Não foi possível atualizar o tópico",
     },
     display: {
       showBackground: "Mostrar espaços em segundo plano",

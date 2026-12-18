@@ -3,6 +3,7 @@ import { z } from "zod";
 export interface CollapsedProjectsState {
   collapsedProjectKeys: Set<string>;
   collapsedWorkspaceGroupKeys: Set<string>;
+  expandedAgentSections: string[];
   collapsedPinned: boolean;
   collapsedFavorites: boolean;
   collapsedWorkspaces: boolean;
@@ -16,6 +17,7 @@ export interface PersistedCollapsedProjects {
   collapsedProjectKeys?: string[];
   collapsedWorkspaceGroupKeys?: string[];
   collapsedStatusGroupKeys?: string[];
+  expandedAgentSections?: string[];
   collapsedPinned?: boolean;
   collapsedFavorites?: boolean;
   collapsedWorkspaces?: boolean;
@@ -30,6 +32,7 @@ export const PersistedCollapsedProjectsSchema: z.ZodType<PersistedCollapsedProje
   collapsedWorkspaceGroupKeys: z.array(z.string()).optional(),
   // COMPAT(sidebarWorkspaceGroupCollapse): added in v0.4.0, remove after 2027-02-14.
   collapsedStatusGroupKeys: z.array(z.string()).optional(),
+  expandedAgentSections: z.array(z.string()).optional(),
   collapsedPinned: z.boolean().optional(),
   collapsedFavorites: z.boolean().optional(),
   collapsedWorkspaces: z.boolean().optional(),
@@ -97,18 +100,15 @@ export function setProjectCollapsed(
   return { ...state, collapsedProjectKeys: next };
 }
 
-export function serializeCollapsedProjects(state: CollapsedProjectsState): {
-  collapsedProjectKeys: string[];
-  collapsedWorkspaceGroupKeys: string[];
-  collapsedPinned: boolean;
-  collapsedFavorites: boolean;
-  collapsedWorkspaces: boolean;
-  collapsedPlugins: boolean;
-  expandedArchived: boolean;
-} {
+export function serializeCollapsedProjects(
+  state: CollapsedProjectsState,
+): PersistedCollapsedProjects {
   return {
     collapsedProjectKeys: Array.from(state.collapsedProjectKeys),
     collapsedWorkspaceGroupKeys: Array.from(state.collapsedWorkspaceGroupKeys),
+    ...(state.expandedAgentSections.length
+      ? { expandedAgentSections: state.expandedAgentSections }
+      : {}),
     collapsedPinned: state.collapsedPinned,
     collapsedFavorites: state.collapsedFavorites,
     collapsedWorkspaces: state.collapsedWorkspaces,
@@ -134,6 +134,7 @@ export function mergePersistedCollapsedProjects<S extends CollapsedProjectsState
       persisted.collapsedStatusGroupKeys ??
       Array.from(current.collapsedWorkspaceGroupKeys),
   );
+  const expandedAgentSections = persisted.expandedAgentSections ?? current.expandedAgentSections;
   const restoredPinned = persisted.collapsedPinned ?? current.collapsedPinned;
   const restoredFavorites = persisted.collapsedFavorites ?? current.collapsedFavorites;
   const restoredWorkspaces = persisted.collapsedWorkspaces ?? current.collapsedWorkspaces;
@@ -142,6 +143,7 @@ export function mergePersistedCollapsedProjects<S extends CollapsedProjectsState
   if (
     areSetsEqual(current.collapsedProjectKeys, restoredProjects) &&
     areSetsEqual(current.collapsedWorkspaceGroupKeys, restoredWorkspaceGroups) &&
+    current.expandedAgentSections === expandedAgentSections &&
     current.collapsedPinned === restoredPinned &&
     current.collapsedFavorites === restoredFavorites &&
     current.collapsedWorkspaces === restoredWorkspaces &&
@@ -154,6 +156,7 @@ export function mergePersistedCollapsedProjects<S extends CollapsedProjectsState
     ...current,
     collapsedProjectKeys: restoredProjects,
     collapsedWorkspaceGroupKeys: restoredWorkspaceGroups,
+    expandedAgentSections,
     collapsedPinned: restoredPinned,
     collapsedFavorites: restoredFavorites,
     collapsedWorkspaces: restoredWorkspaces,
