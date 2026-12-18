@@ -1105,13 +1105,14 @@ function buildWorkspaceTabLayoutMetrics(input: {
   focusModeEnabled: boolean;
   showPaneSplitActions: boolean;
   showPaneMaximizeAction: boolean;
+  showNewTabButton: boolean;
   extraActionsWidth: number;
 }) {
   return {
     rowHorizontalInset: 0,
     actionsReservedWidth: Math.max(
       0,
-      DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
+      (input.showNewTabButton ? DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH : 0) +
         input.extraActionsWidth +
         (input.focusModeEnabled ? EXIT_FOCUS_MODE_RESERVED_WIDTH : 0) +
         (input.showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
@@ -1268,7 +1269,9 @@ function ResolvedWorkspaceDesktopTabsRow({
   const isCompact = useIsCompactFormFactor();
   const tabsContainerWidth = useTabRailWidth(availableWidth);
   const newTabKeys = useShortcutKeys("paseo/workspace.tab.menu.open");
-  const showTabSwitcher = Boolean(useContext(WorkspaceTabSwitcherContext)?.tabs.size);
+  const tabSwitcher = useContext(WorkspaceTabSwitcherContext);
+  const showTabSwitcher = host === "main" && Boolean(tabSwitcher?.tabs.size);
+  const showNewTabButton = host !== "explorer";
   const tabScrollBoundary = useHorizontalScrollBoundary();
   const { labelMeasurements, handleTabLabelLayout } = useTabLabelMeasurements(expectedTabKeys);
 
@@ -1278,9 +1281,16 @@ function ResolvedWorkspaceDesktopTabsRow({
         focusModeEnabled,
         showPaneSplitActions,
         showPaneMaximizeAction,
+        showNewTabButton,
         extraActionsWidth: showTabSwitcher ? smallIconButtonChromeFrameSize(false) : 0,
       }),
-    [focusModeEnabled, showPaneMaximizeAction, showPaneSplitActions, showTabSwitcher],
+    [
+      focusModeEnabled,
+      showPaneMaximizeAction,
+      showPaneSplitActions,
+      showTabSwitcher,
+      showNewTabButton,
+    ],
   );
 
   const panePanelKinds = useMemo(() => tabs.map(({ tab }) => tab.kind), [tabs]);
@@ -1545,7 +1555,7 @@ function ResolvedWorkspaceDesktopTabsRow({
             getItemData={getTabDragData}
             renderItem={renderTab}
           />
-          {!layout.requiresHorizontalScrollFallback ? (
+          {showNewTabButton && !layout.requiresHorizontalScrollFallback ? (
             <WorkspaceNewTabButton
               panePanelKinds={panePanelKinds}
               host={host}
@@ -1566,12 +1576,14 @@ function ResolvedWorkspaceDesktopTabsRow({
           rightStyle={tabScrollBoundary.rightShadeStyle}
         />
       </View>
-      <WorkspaceTabSwitcher serverId={normalizedServerId} workspaceId={normalizedWorkspaceId} />
+      {showTabSwitcher ? (
+        <WorkspaceTabSwitcher serverId={normalizedServerId} workspaceId={normalizedWorkspaceId} />
+      ) : null}
       <WorkspacePaneToolbarActions
         panePanelKinds={panePanelKinds}
         host={host}
         launchPurpose={launchPurpose}
-        showNewTabButton={layout.requiresHorizontalScrollFallback}
+        showNewTabButton={showNewTabButton && layout.requiresHorizontalScrollFallback}
         showSplitActions={showPaneSplitActions}
         showMaximizeAction={showPaneMaximizeAction}
         paneMaximized={paneMaximized}

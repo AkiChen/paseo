@@ -28,6 +28,7 @@ import {
   WorkspaceDesktopTabsRow,
   WorkspaceTabMeasurementScope,
 } from "@/screens/workspace/workspace-desktop-tabs-row";
+import { WorkspaceTabSwitcherContext } from "@/screens/workspace/workspace-tab-switcher";
 import { type MobilePanelView, usePanelStore } from "@/stores/panel-store";
 import { WindowChromeProvider } from "@/utils/desktop-window";
 import { NewTabLauncherProvider, type NewTabLauncher } from "@/workspace-tabs/launcher";
@@ -210,10 +211,19 @@ function TabRailProviders({
   );
 }
 
-function SingleTabRail({ paneId, tabs }: { paneId: string; tabs: typeof TEST_TABS }) {
+function SingleTabRail({
+  paneId,
+  tabs,
+  host = "main",
+}: {
+  paneId: string;
+  tabs: typeof TEST_TABS;
+  host?: "main" | "explorer";
+}) {
   return (
     <WorkspaceTabMeasurementScope>
       <WorkspaceDesktopTabsRow
+        host={host}
         paneId={paneId}
         isFocused
         ownsKeyboardShortcuts={false}
@@ -505,6 +515,53 @@ describe("Phase 2 ShellLayout Frame-1 rendering", () => {
     });
     expect(container.querySelector('[data-testid="workspace-tab-tab-1"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="workspace-tab-tab-2"]')).not.toBeNull();
+  });
+
+  it("shows workspace tab search and new-tab controls only on the main rail", async () => {
+    ensurePanelsRegistered();
+    await setBrowserViewport(1280, 800);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const model = {
+      tabs: new Map(TEST_TABS.map(({ tab }) => [tab.tabId, tab])),
+      activeTabId: TEST_TABS[0].tab.tabId,
+      navigateToTab: NOOP,
+    };
+    await act(async () => {
+      root.render(
+        <TabRailProviders queryClient={queryClient}>
+          <ViewportProvider>
+            <ShellLayoutProvider intent={TAB_RAIL_INTENT} reconcileOverlayStore={false}>
+              <NewTabLauncherProvider value={TEST_LAUNCHER}>
+                <WorkspaceTabSwitcherContext.Provider value={model}>
+                  <View testID="main-tab-rail">
+                    <SingleTabRail paneId="main" tabs={TEST_TABS} />
+                  </View>
+                  <View testID="explorer-tab-rail">
+                    <SingleTabRail paneId="explorer" tabs={SIBLING_TEST_TABS} host="explorer" />
+                  </View>
+                </WorkspaceTabSwitcherContext.Provider>
+              </NewTabLauncherProvider>
+            </ShellLayoutProvider>
+          </ViewportProvider>
+        </TabRailProviders>,
+      );
+    });
+    await expect
+      .element(page.getByTestId("main-tab-rail").getByTestId("workspace-tab-switcher"))
+      .toBeVisible();
+    expect(
+      container.querySelector(
+        '[data-testid="explorer-tab-rail"] [data-testid="workspace-tab-switcher"]',
+      ),
+    ).toBeNull();
+    await expect
+      .element(page.getByTestId("main-tab-rail").getByTestId("workspace-new-tab-button"))
+      .toBeVisible();
+    expect(
+      container.querySelector(
+        '[data-testid="explorer-tab-rail"] [data-testid="workspace-new-tab-button"]',
+      ),
+    ).toBeNull();
   });
 });
 
