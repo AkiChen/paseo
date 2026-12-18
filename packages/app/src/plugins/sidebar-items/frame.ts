@@ -4,9 +4,13 @@ import type { PluginSidebarSection } from "../types";
 
 /**
  * How the host draws an item's kit rows: full-width rows (`row`), rows inside a padded container
- * (`inline`), or rows of a menu sheet (`menu`).
+ * (`inline`), rows of a menu sheet (`menu`), or a labelled toolbar button.
  */
-export type SidebarItemPresentation = "row" | "inline" | "menu";
+export type SidebarItemPresentation =
+  | "row"
+  | "inline"
+  | "menu"
+  | { buttonLabel: string; tooltip: string };
 
 /** What the host tells the kit components about the sidebar item they render in. */
 export interface SidebarItemFrame {

@@ -9,10 +9,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { SidebarHeaderRow } from "@/components/sidebar/sidebar-header-row";
 import { DensityIcon } from "@/components/ui/density-icon";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import LayoutGrid from "lucide-react-native/icons/layout-grid";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { SidebarSeparator as AppSidebarSeparator } from "@/components/sidebar/sidebar-separator";
 import { parsePluginIcon, pluginIconComponent } from "../icons";
@@ -58,6 +61,30 @@ export function SidebarRow({ id, icon, label, onPress, active, trailing }: Sideb
         onSelect={handlePress}
         testID={testID}
       />
+    );
+  } else if (typeof presentation === "object") {
+    row = (
+      <Tooltip delayDuration={300} enabledOnDesktop enabledOnMobile={false}>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={iconComponent ?? LayoutGrid}
+            style={[styles.entryButton, active && styles.entryActive]}
+            textStyle={styles.entryLabel}
+            accessibilityLabel={presentation.tooltip}
+            aria-selected={active}
+            onPress={handlePress}
+            testID={testID}
+            numberOfLines={1}
+          >
+            {presentation.buttonLabel}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          <Text style={styles.tooltipText}>{presentation.tooltip}</Text>
+        </TooltipContent>
+      </Tooltip>
     );
   } else {
     row = (
@@ -122,6 +149,7 @@ const ROW_VARIANTS = {
 /** The sidebar's separator line, run edge to edge across the section like the app's own. */
 export function SidebarSeparator() {
   const frame = useSidebarItemFrame("SidebarSeparator");
+  if (typeof frame.presentation === "object") return null;
   if (frame.presentation === "menu") return <DropdownMenuSeparator />;
   return (
     <View style={frame.presentation === "row" ? styles.header : styles.footer}>
@@ -131,6 +159,10 @@ export function SidebarSeparator() {
 }
 
 const styles = StyleSheet.create((theme) => ({
+  entryButton: { paddingHorizontal: theme.spacing[2] },
+  entryActive: { backgroundColor: theme.colors.surfaceSidebarSelected },
+  entryLabel: { flexShrink: 1, fontSize: theme.fontSize.base, color: theme.colors.foreground },
+  tooltipText: { fontSize: theme.fontSize.sm, color: theme.colors.foreground },
   // Header rows fill the sidebar width; the gap between them is 2px.
   header: {
     marginVertical: theme.spacing[1],

@@ -1,3 +1,5 @@
+import { SidebarUsageOverview } from "@/usage/sidebar-overview";
+import { isAgentUsageSidebarItem } from "@/usage/sidebar-plugin-entry";
 import { SidebarListModeHeader } from "@/components/sidebar/sidebar-list-mode-header";
 import { SidebarRecentAgentsList } from "@/components/sidebar/sidebar-recent-agents-list";
 import { useSidebarListModeStore } from "@/stores/sidebar-list-mode-store";
@@ -404,6 +406,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
           <SidebarListTopScrimProvider height={desktopTopScrimHeight}>
             <SidebarWorkspaceBody
               active={active}
+              showUsageOverview={!isCompactLayout}
               closeSidebar={closeSidebar}
               leading={listLeading}
               onAddProject={handleOpenProject}
@@ -524,6 +527,7 @@ function SidebarSelectionHostConnector({
 
 function SidebarWorkspaceBody({
   active,
+  showUsageOverview,
   closeSidebar,
   leading,
   onAddProject,
@@ -531,6 +535,7 @@ function SidebarWorkspaceBody({
   parentGestureRef,
 }: Pick<SidebarWorkspaceListProps, "onAddProject" | "onImportSession" | "parentGestureRef"> & {
   active: boolean;
+  showUsageOverview: boolean;
   closeSidebar: () => void;
   leading: ReactNode;
 }) {
@@ -574,45 +579,57 @@ function SidebarWorkspaceBody({
 
   const showSkeleton = isInitialLoad && !hasActiveHostFilter;
 
+  let list;
+  if (listMode === "agents") {
+    list = (
+      <>
+        {listLeading}
+        <SidebarRecentAgentsList active={active} onBeforeNavigate={closeSidebar} />
+      </>
+    );
+  } else if (showSkeleton) {
+    list = (
+      <>
+        {listLeading}
+        <SidebarToastStage>
+          <SidebarAgentListSkeleton />
+        </SidebarToastStage>
+      </>
+    );
+  } else {
+    list = (
+      <SidebarWorkspaceList
+        leading={listLeading}
+        collapsedProjectKeys={collapsedProjectKeys}
+        onToggleProjectCollapsed={toggleProjectCollapsed}
+        shortcutIndexByWorkspaceKey={shortcutModel.shortcutIndexByWorkspaceKey}
+        groupMode={groupMode}
+        workspaceGroups={workspaceGroups}
+        projectIconTargets={projectIconTargets}
+        pinnedGroups={pinnedGroups}
+        projects={projects}
+        hasProjectsBeforeFilter={hasProjectsBeforeFilter}
+        hasActiveProjectFilter={resolvedProjectFilters.length > 0}
+        entriesStore={entriesStore}
+        workspaceEntriesByKey={workspaceEntriesByKey}
+        isRefreshing={isManualRefresh && isRevalidating}
+        onRefresh={handleRefresh}
+        onAddProject={onAddProject}
+        onImportSession={onImportSession}
+        parentGestureRef={parentGestureRef}
+        onWorkspacePress={closeSidebar}
+        dragGestureHostActive={active}
+      />
+    );
+  }
+
   return (
     <SidebarViewSlot dismiss={closeSidebar} aboveReplacement={leading}>
       <SidebarToastRegion active={active}>
-        {listMode === "agents" ? (
-          <>
-            {listLeading}
-            <SidebarRecentAgentsList active={active} onBeforeNavigate={closeSidebar} />
-          </>
-        ) : showSkeleton ? (
-          <>
-            {listLeading}
-            <SidebarToastStage>
-              <SidebarAgentListSkeleton />
-            </SidebarToastStage>
-          </>
-        ) : (
-          <SidebarWorkspaceList
-            leading={listLeading}
-            collapsedProjectKeys={collapsedProjectKeys}
-            onToggleProjectCollapsed={toggleProjectCollapsed}
-            shortcutIndexByWorkspaceKey={shortcutModel.shortcutIndexByWorkspaceKey}
-            groupMode={groupMode}
-            workspaceGroups={workspaceGroups}
-            projectIconTargets={projectIconTargets}
-            pinnedGroups={pinnedGroups}
-            projects={projects}
-            hasProjectsBeforeFilter={hasProjectsBeforeFilter}
-            hasActiveProjectFilter={resolvedProjectFilters.length > 0}
-            entriesStore={entriesStore}
-            workspaceEntriesByKey={workspaceEntriesByKey}
-            isRefreshing={isManualRefresh && isRevalidating}
-            onRefresh={handleRefresh}
-            onAddProject={onAddProject}
-            onImportSession={onImportSession}
-            parentGestureRef={parentGestureRef}
-            onWorkspacePress={closeSidebar}
-            dragGestureHostActive={active}
-          />
-        )}
+        {showUsageOverview ? (
+          <SidebarUsageOverview active={active} onBeforeNavigate={closeSidebar} />
+        ) : null}
+        {list}
         <SidebarSelectionHostConnector active={active} entriesStore={entriesStore} />
       </SidebarToastRegion>
     </SidebarViewSlot>
@@ -972,7 +989,9 @@ const FOOTER_BUILTIN_ROWS: Record<BuiltinSidebarItemId<"footer">, ComponentType>
 function SidebarFooterRows({ onBeforeNavigate }: { onBeforeNavigate?: () => void }) {
   const { arrangement } = useSidebarArrangement("wide");
   const rowsRef = useRef<View | null>(null);
-  const visibleItems = shownSidebarItems(arrangement.footer);
+  const visibleItems = shownSidebarItems(arrangement.footer).filter(
+    (item) => !isAgentUsageSidebarItem(item),
+  );
   if (visibleItems.length === 0) return null;
   return (
     <>
