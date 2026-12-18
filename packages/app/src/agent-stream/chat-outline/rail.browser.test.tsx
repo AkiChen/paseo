@@ -115,6 +115,10 @@ describe("ChatOutlineRail", () => {
     await expect
       .element(page.getByTestId("chat-outline-preview"))
       .toHaveTextContent(prompts[2]!.preview);
+    const preview = page.getByTestId("chat-outline-preview").element().getBoundingClientRect();
+    const pane = page.getByTestId("chat-pane").element().getBoundingClientRect();
+    expect(preview.left).toBeGreaterThan(rail.element().getBoundingClientRect().right);
+    expect(preview.right).toBeLessThan(pane.right);
     await expect.element(page.getByTestId("chat-outline-list")).not.toBeInTheDocument();
   });
 

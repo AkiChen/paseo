@@ -134,7 +134,13 @@ export async function pressEnterOnFocusedPrompt(page: Page): Promise<void> {
 }
 
 export async function expectChatOutlinePreview(page: Page, preview: string): Promise<void> {
-  await expect(page.getByTestId("chat-outline-preview")).toHaveText(preview);
+  const tooltip = page.getByTestId("chat-outline-preview");
+  await expect(tooltip).toHaveText(preview);
+  const [previewBox, railBox] = await Promise.all([
+    requireBoundingBox(tooltip),
+    requireBoundingBox(chatOutlineRail(page)),
+  ]);
+  expect(previewBox.x).toBeGreaterThan(railBox.x + railBox.width);
 }
 
 export async function expectNoChatOutlinePreview(page: Page): Promise<void> {

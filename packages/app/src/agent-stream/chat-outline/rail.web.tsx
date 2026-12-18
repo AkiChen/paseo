@@ -588,9 +588,9 @@ const styles = StyleSheet.create((theme) => ({
   target: {
     width: "100%",
     height: "100%",
-    alignItems: "flex-end",
+    alignItems: "flex-start",
     justifyContent: "center",
-    paddingRight: theme.spacing[1],
+    paddingLeft: theme.spacing[1],
     borderRadius: theme.borderRadius.base,
   },
   // At rest the pills use low-emphasis chrome so the column stays readable peripherally
@@ -610,7 +610,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   preview: {
     position: "absolute",
-    right: RAIL_WIDTH + PREVIEW_GAP,
+    left: RAIL_WIDTH + PREVIEW_GAP,
     top: "50%",
     marginTop: -PREVIEW_HEIGHT / 2,
     width: PREVIEW_WIDTH,
