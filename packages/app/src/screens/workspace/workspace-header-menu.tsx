@@ -1,5 +1,5 @@
 import ClipboardList from "lucide-react-native/icons/clipboard-list";
-import Trash2 from "lucide-react-native/icons/trash-2";
+import Trash2 from "lucide-react-native/icons/trash";
 import type { WorkspaceCompactHeaderActions } from "./adaptive-workspace-chrome";
 import React, { useCallback, useMemo, type ReactElement } from "react";
 import { View } from "react-native";
