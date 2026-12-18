@@ -1,0 +1,6 @@
+{
+  "id": "conversation-materials",
+  "name": "Conversation materials",
+  "description": "Per-agent outputs and source references indexed on the daemon.",
+  "requirements": { "paseo": ">=0.21.4" }
+}
