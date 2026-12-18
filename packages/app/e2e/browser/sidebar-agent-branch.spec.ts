@@ -10,12 +10,31 @@ test("Agents subtitles follow the current workspace branch", async ({ page }) =>
     title: "Branch subtitle agent",
   });
   try {
+    const second = await workspace.client.createAgent({
+      provider: "mock",
+      cwd: workspace.cwd,
+      workspaceId: workspace.workspaceId,
+      title: "Another agent in the workspace",
+    });
     await openAgentRoute(page, workspace);
     await page.getByTestId("sidebar-mode-agents").click();
     const subtitle = page.getByTestId(
       `sidebar-recent-agent-branch-${getServerId()}-${workspace.agentId}`,
     );
     await expect(subtitle).toHaveText("main");
+    const otherSubtitle = page.getByTestId(
+      `sidebar-recent-agent-branch-${getServerId()}-${second.id}`,
+    );
+    await expect(otherSubtitle).toHaveText("main");
+    await expect
+      .poll(() =>
+        subtitle.evaluate(
+          (node) => getComputedStyle(node).color !== getComputedStyle(node.parentElement!).color,
+        ),
+      )
+      .toBe(true);
+    const branchColor = await subtitle.evaluate((node) => getComputedStyle(node).color);
+    await expect(otherSubtitle).toHaveCSS("color", branchColor);
 
     execFileSync("git", ["checkout", "-b", "feature/updated-branch"], {
       cwd: workspace.cwd,

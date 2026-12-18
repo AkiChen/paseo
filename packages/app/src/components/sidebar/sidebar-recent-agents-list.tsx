@@ -44,6 +44,7 @@ import { SidebarAgentUsage } from "@/components/sidebar/sidebar-agent-usage";
 import { SidebarGroupToggleRow } from "@/components/sidebar/sidebar-group-toggle-row";
 import { useLimitedSidebarGroup } from "@/components/sidebar/use-limited-sidebar-group";
 import { deriveIdentityColorName, identityForeground } from "@/styles/identity-colors";
+import { desaturateHexColor } from "@/utils/color";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { confirmDialog } from "@/utils/confirm-dialog";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
@@ -892,7 +893,10 @@ const styles = StyleSheet.create((theme) => ({
   },
   branch: (projectViewKey?: string) => ({
     color: projectViewKey
-      ? identityForeground(deriveIdentityColorName(projectViewKey), theme.colorScheme)
+      ? desaturateHexColor(
+          identityForeground(deriveIdentityColorName(projectViewKey), theme.colorScheme),
+          0.8,
+        )
       : theme.colors.foregroundMuted,
   }),
   trailing: {
