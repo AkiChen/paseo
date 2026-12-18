@@ -47,6 +47,39 @@ test("Agents rows mark the agent behind the active workspace tab", async ({ page
   }
 });
 
+test("Agents row menu shows Archive and persists a renamed session", async ({ page }) => {
+  const workspace = await seedMockAgentWorkspace({
+    repoPrefix: "agent-menu-",
+    title: "Original session title",
+  });
+  try {
+    await openAgentRoute(page, workspace);
+    await page.getByTestId("sidebar-mode-agents").click();
+
+    const rowId = `${getServerId()}-${workspace.agentId}`;
+    const row = page.getByTestId(`sidebar-recent-agent-${rowId}`);
+    await row.click({ button: "right" });
+    const menu = page.getByTestId(`sidebar-recent-agent-menu-${rowId}`);
+    await expect(menu.getByText("Archive", { exact: true })).toBeVisible();
+    await menu.getByText("Rename agent", { exact: true }).click();
+
+    const input = renameModalInput(page, "sidebar-agent-rename");
+    await expect(input).toHaveValue("Original session title");
+    await input.fill("Renamed from the Agents sidebar");
+    await renameModalSubmit(page, "sidebar-agent-rename").click();
+
+    await expect(row).toContainText("Renamed from the Agents sidebar");
+    await expect
+      .poll(async () => {
+        const agents = await workspace.client.fetchAgents({ scope: "active" });
+        return agents.entries.find(({ agent }) => agent.id === workspace.agentId)?.agent.title;
+      })
+      .toBe("Renamed from the Agents sidebar");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
 test("Topics own their status rows and omit completed and zero badges", async ({ page }) => {
   const workspace = await seedMockAgentWorkspace({
     repoPrefix: "agent-topic-",

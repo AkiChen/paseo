@@ -81,6 +81,7 @@ type FavoriteAgent = AggregatedAgent & { workspaceId: string };
 
 type AgentNameEditor =
   | { kind: "topic"; target: DeleteAgentInput }
+  | { kind: "rename"; target: DeleteAgentInput; currentTitle: string }
   | { kind: "renameTopic"; topicId: string; currentTitle: string };
 
 interface SidebarRecentAgentsListProps {
@@ -161,6 +162,7 @@ export function SidebarRecentAgentsList({
     (state) => state.setAgentSectionExpanded,
   );
   const [nameEditor, setNameEditor] = useState<AgentNameEditor | null>(null);
+  const isRenaming = nameEditor?.kind === "rename";
   const isRenamingTopic = nameEditor?.kind === "renameTopic";
   const selectedTopicId = topics.find((topic) =>
     topic.agents.some((agent) => favoriteAgentKey(agent) === selectedAgentKey),
@@ -375,12 +377,16 @@ export function SidebarRecentAgentsList({
       <AdaptiveRenameModal
         visible={nameEditor !== null}
         title={t(
-          isRenamingTopic ? "sidebar.agents.renameTopic" : "sidebar.agents.createTopic",
+          isRenaming
+            ? "workspace.tabs.menu.renameAgent"
+            : isRenamingTopic
+              ? "sidebar.agents.renameTopic"
+              : "sidebar.agents.createTopic",
         )}
         initialValue={nameEditor && nameEditor.kind !== "topic" ? nameEditor.currentTitle : ""}
-        maxLength={AGENT_TOPIC_MAX_LENGTH}
+        maxLength={isRenaming ? 200 : AGENT_TOPIC_MAX_LENGTH}
         submitLabel={t(
-          isRenamingTopic
+          isRenaming || isRenamingTopic
             ? "workspace.tabs.menu.rename"
             : "sidebar.agents.createTopic",
         )}
@@ -399,10 +405,21 @@ export function SidebarRecentAgentsList({
             );
             return;
           }
-          await renameTopic(nameEditor.topicId, name.trim().normalize("NFC"));
+          if (nameEditor.kind === "renameTopic") {
+            await renameTopic(nameEditor.topicId, name.trim().normalize("NFC"));
+            return;
+          }
+          const { serverId, agentId } = nameEditor.target;
+          const client = getHostRuntimeStore().getClient(serverId);
+          if (!client) throw new Error(t("workspace.terminal.hostDisconnected"));
+          await client.updateAgent(agentId, { name: name.trim() });
         }}
         testID={
-          isRenamingTopic ? "sidebar-agent-topic-rename" : "sidebar-agent-topic-create"
+          isRenaming
+            ? "sidebar-agent-rename"
+            : isRenamingTopic
+              ? "sidebar-agent-topic-rename"
+              : "sidebar-agent-topic-create"
         }
       />
     </>
@@ -711,7 +728,15 @@ const SidebarRecentAgentRow = memo(function SidebarRecentAgentRow({
         testID={`sidebar-recent-agent-menu-${rowId}`}
       >
         <ContextMenuItem leading={archiveLeadingIcon} onSelect={handleArchive} disabled={isBusy}>
-          {t("agentList.archiveSheet.archive")}
+          {t("workspace.tabs.confirmations.archive")}
+        </ContextMenuItem>
+        <ContextMenuItem
+          leading={renameLeadingIcon}
+          onSelect={() => onEditName({ kind: "rename", target, currentTitle: agent.title ?? "" })}
+          disabled={isBusy}
+          testID={`sidebar-recent-agent-rename-${rowId}`}
+        >
+          {t("workspace.tabs.menu.renameAgent")}
         </ContextMenuItem>
         {onToggleFavorite ? (
           <ContextMenuItem
