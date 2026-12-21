@@ -367,6 +367,10 @@ function AgentMaterials({
           placeholder={t("filter")}
           placeholderTextColor={c.foregroundMuted}
           style={{
+            // The web focus outline extends beyond the input's border; the scroll view clips it
+            // unless there is room on both sides.
+            marginHorizontal: 4,
+            minWidth: 0,
             borderColor: c.border,
             borderWidth: 1,
             borderRadius: 7,
