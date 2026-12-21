@@ -22,6 +22,7 @@ import { i18n } from "@/i18n/i18next";
 import { getTopOverlayLayer, hasActiveOverlay } from "@/keyboard";
 import { MobilePanelsProvider } from "@/mobile-panels/provider";
 import { pluginExecutionApprovals } from "@/plugins/execution-approval";
+import { agent as agentFixture } from "@/plugins/client-state/fixtures";
 import { pluginRegistry } from "@/plugins/registry";
 import { defaultSidebarViewSelectionStore } from "@/plugins/sidebar-view/selection";
 import {
@@ -45,6 +46,7 @@ import { usePanelStore } from "@/stores/panel-store";
 import { useSessionStore } from "@/stores/session-store";
 import { useSidebarCollapsedSectionsStore } from "@/stores/sidebar-collapsed-sections-store";
 import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+import { useSidebarListModeStore } from "@/stores/sidebar-list-mode-store";
 import { useUsageSummaryLines } from "@/usage/summary-lines";
 import { WindowChromeProvider } from "@/utils/desktop-window";
 
@@ -154,6 +156,7 @@ afterEach(async () => {
     useSessionStore.setState({ sessions: {} });
     useSidebarViewStore.setState({ hostFilters: [], projectFilters: [], groupMode: "project" });
     useSidebarCollapsedSectionsStore.setState({ collapsedWorkspaces: false });
+    useSidebarListModeStore.setState({ mode: "workspaces" });
     useUsageSummaryLines.setState({ lines: 1 });
   });
 });
@@ -563,6 +566,70 @@ async function mountCompactSidebar(): Promise<HTMLDivElement> {
 }
 
 describe("Phone sidebar top line", () => {
+  it("leaves the final Agents row above the floating buttons when scrolled to the end", async () => {
+    pointerControl.setPointerMode("touch");
+    installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
+    const container = await mountCompactSidebar();
+    const agents = new Map(
+      Array.from({ length: 24 }, (_, index) => {
+        const id = `agent-${index}`;
+        return [
+          id,
+          {
+            ...agentFixture,
+            id,
+            serverId: USAGE_HOST_ID,
+            title: `Agent ${index}`,
+            lastActivityAt: new Date(index),
+            requiresAttention: false,
+          },
+        ] as const;
+      }),
+    );
+    await act(async () => {
+      const { sessions } = useSessionStore.getState();
+      useSessionStore.setState({
+        sessions: {
+          ...sessions,
+          [USAGE_HOST_ID]: {
+            ...sessions[USAGE_HOST_ID]!,
+            agents,
+          },
+        },
+      });
+      useSidebarListModeStore.getState().setMode("agents");
+    });
+    await expect
+      .poll(() => container.querySelector('[data-testid="sidebar-recent-agents-scroll"]'))
+      .not.toBeNull();
+    const scroll = container.querySelector<HTMLElement>(
+      '[data-testid="sidebar-recent-agents-scroll"]',
+    )!;
+    const rows = scroll.querySelectorAll<HTMLElement>(
+      '[data-testid^="sidebar-recent-agent-phone-usage-host-agent-"]',
+    );
+    const last = rows[rows.length - 1]!;
+    const plus = container.querySelector<HTMLElement>(
+      '[data-testid="sidebar-global-new-workspace"]',
+    )!;
+    const search = container.querySelector<HTMLElement>('[data-testid="sidebar-search"]')!;
+    expect(rows.length).toBe(24);
+    await act(async () => {
+      scroll.scrollTop = scroll.scrollHeight;
+    });
+    await expect
+      .poll(
+        () =>
+          last.getBoundingClientRect().bottom <=
+          Math.min(plus.getBoundingClientRect().top, search.getBoundingClientRect().top) + 0.5,
+      )
+      .toBe(true);
+    const rect = last.getBoundingClientRect();
+    expect(
+      last.contains(document.elementFromPoint(rect.left + 40, rect.top + rect.height / 2)),
+    ).toBe(true);
+  });
+
   it("renders the top-right inline capsule, keeps pointer close accessible, removes close on touch, and aligns lockup + capsule midlines", async () => {
     const container = await mountCompactSidebar();
 

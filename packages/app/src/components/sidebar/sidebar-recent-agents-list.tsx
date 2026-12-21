@@ -42,6 +42,7 @@ import { SidebarGroupChevron } from "@/components/sidebar/sidebar-group-header";
 import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-header";
 import { SidebarAgentUsage } from "@/components/sidebar/sidebar-agent-usage";
 import { SidebarGroupToggleRow } from "@/components/sidebar/sidebar-group-toggle-row";
+import { useSidebarListBottomInsets } from "@/components/sidebar/sidebar-list-scroll";
 import { useLimitedSidebarGroup } from "@/components/sidebar/use-limited-sidebar-group";
 import { deriveIdentityColorName, identityForeground } from "@/styles/identity-colors";
 import { desaturateHexColor } from "@/utils/color";
@@ -103,6 +104,8 @@ export function SidebarRecentAgentsList({
   onBeforeNavigate,
 }: SidebarRecentAgentsListProps) {
   const { t } = useTranslation();
+  const { list: bottomClearance } = useSidebarListBottomInsets();
+  const bottomClearanceStyle = useMemo(() => ({ height: bottomClearance }), [bottomClearance]);
   const hosts = useHosts();
   const serverIds = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
   const projects = useHostProjects(serverIds);
@@ -373,6 +376,9 @@ export function SidebarRecentAgentsList({
             ) : null}
             {groups.map((group) => renderStatusGroup(group, groups.length > 1))}
           </View>
+        ) : null}
+        {bottomClearance > 0 ? (
+          <View style={bottomClearanceStyle} testID="sidebar-recent-agents-bottom-clearance" />
         ) : null}
       </ScrollView>
       <AdaptiveRenameModal
