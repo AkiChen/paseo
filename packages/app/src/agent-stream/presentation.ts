@@ -19,6 +19,7 @@ import {
 } from "@/types/stream";
 import { collapseTurns, type TurnCollapse } from "./turn-collapse/model";
 import type { ReadingRowReplacements } from "./reading-anchor";
+import { findDuplicateToolImages } from "./duplicate-tool-images";
 
 interface PresentationInput {
   tail: StreamItem[];
@@ -116,6 +117,7 @@ export function createStreamPresentation() {
   let historySource: StreamItem[] | undefined;
   let historyTransform: TimelineItemTransform | undefined;
   let historyRows: StreamItem[] = [];
+  let duplicateImageHosts = new Map<string, string>();
   let preparedTail: StreamItem[] | undefined;
   let preparedAutoExpandReasoning: boolean | undefined;
   let preparedLevel: ToolCallDetailLevel | undefined;
@@ -206,6 +208,10 @@ export function createStreamPresentation() {
       historyRows = projectPluginTimelineItems(input.tail, input.transform).flatMap<StreamItem>(
         (item) => presentRows(item),
       );
+      duplicateImageHosts = findDuplicateToolImages(historyRows);
+      if (duplicateImageHosts.size > 0) {
+        historyRows = historyRows.filter((item) => !duplicateImageHosts.has(item.id));
+      }
       historySource = input.tail;
       historyTransform = input.transform;
     }
@@ -248,7 +254,11 @@ export function createStreamPresentation() {
       readingRowReplacements: {
         get(id) {
           if (result.turns.nestedItemIds.has(id)) return undefined;
-          const groupHost = liveGroupHosts.get(id) ?? retainedGroupHosts.get(id) ?? id;
+          const groupHost =
+            duplicateImageHosts.get(id) ??
+            liveGroupHosts.get(id) ??
+            retainedGroupHosts.get(id) ??
+            id;
           return (
             result.turns.hostIdByHiddenRowId.get(id) ??
             result.turns.hostIdByHiddenRowId.get(groupHost) ??

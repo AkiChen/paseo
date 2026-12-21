@@ -140,6 +140,36 @@ function rows(result: { tail: StreamItem[]; head: StreamItem[] }): StreamItem[] 
 }
 
 describe("whole-message Markdown presentation", () => {
+  it("replaces a committed tool image only with a later reply image in the same turn", () => {
+    const present = createStreamPresentation();
+    const preview: StreamItem = {
+      kind: "assistant_message",
+      id: "preview",
+      messageId: "tool-image:view:0",
+      turnId: "turn-1",
+      timestamp: new Date(1000),
+      text: "\n\n![Image](file:///tmp/crop%20verification.png)\n\n",
+    };
+    const reply: StreamItem = {
+      ...preview,
+      id: "reply",
+      messageId: "reply",
+      text: "Verified.\n\n![Crop](</tmp/crop verification.png>)",
+    };
+    const render = (tail: StreamItem[], head: StreamItem[] = []) =>
+      present({ ...presentationOptions, tail, head, transform: undefined });
+
+    expect(rows(render([preview], [reply]))).toEqual([preview, reply]);
+    const completed = render([preview, reply]);
+    expect(rows(completed)).toEqual([reply]);
+    expect(completed.readingRowReplacements.get(preview.id)).toBe(reply.id);
+    expect(rows(render([preview, { ...reply, turnId: "turn-2" }]))).toHaveLength(2);
+    expect(
+      rows(render([preview, { ...reply, text: "`![Crop](/tmp/crop%20verification.png)`" }])),
+    ).toHaveLength(2);
+    expect(rows(render([{ ...preview, messageId: "authored-image" }, reply]))).toHaveLength(2);
+  });
+
   it("keeps paragraphs, fences and quotes in one progressively updated row", () => {
     const present = createStreamPresentation();
     const text = "First paragraph.\n\nSecond paragraph.\n\n```ts\nconst n = 1;\n```\n\n> Quote";
