@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { extractMaterials, makeMaterial, mergeMaterials } from "./extract";
+import { saveInlineDiagrams } from "./diagrams";
 import {
   indexDirectory,
   readIndex,
@@ -14,7 +15,7 @@ import type { Category, Material } from "../shared/contracts";
 type AgentRef = ReturnType<PluginHandlerContext["paseo"]["agents"]["ref"]>;
 type Page = Awaited<ReturnType<AgentRef["timeline"]["refetch"]>>;
 const PAGE_SIZE = 200;
-const EXTRACTOR_VERSION = 2;
+const EXTRACTOR_VERSION = 3;
 const queues = new Map<string, Promise<unknown>>();
 
 function serialize<T>(agentId: string, work: () => Promise<T>): Promise<T> {
@@ -41,12 +42,14 @@ async function agentDirectory(ref: AgentRef, page?: Page) {
   return cwd;
 }
 
-function collectPage(index: Map<string, Material>, cwd: string, page: Page) {
-  for (const entry of page.entries)
+async function collectPage(index: Map<string, Material>, directory: string, cwd: string, page: Page) {
+  for (const entry of page.entries) {
     mergeMaterials(index, extractMaterials(cwd, entry));
+    mergeMaterials(index, await saveInlineDiagrams(directory, cwd, entry));
+  }
 }
 
-async function rebuild(ref: AgentRef, cwd: string, tail: Page) {
+async function rebuild(ref: AgentRef, directory: string, cwd: string, tail: Page) {
   const index = new Map<string, Material>();
   const retirements: NonNullable<Page["retirements"]> = [];
   let page = tail;
@@ -55,7 +58,7 @@ async function rebuild(ref: AgentRef, cwd: string, tail: Page) {
     if (page.epoch !== tail.epoch || page.staleCursor || page.reset)
       throw new Error("Conversation history changed during indexing.");
     retirements.push(...(page.retirements ?? []));
-    collectPage(index, cwd, page);
+    await collectPage(index, directory, cwd, page);
     if (!page.hasOlder) break;
     if (!page.startCursor) throw new Error("Older history has no cursor.");
     const cursor = page.startCursor;
@@ -82,6 +85,7 @@ async function rebuild(ref: AgentRef, cwd: string, tail: Page) {
 
 async function incremental(
   ref: AgentRef,
+  directory: string,
   cwd: string,
   tail: Page,
   previous: StoredIndex
@@ -116,13 +120,13 @@ async function incremental(
     )
       return null;
     assertPage(page);
-    collectPage(index, cwd, page);
+    await collectPage(index, directory, cwd, page);
     if (!page.hasNewer) break;
     if (!page.endCursor || page.endCursor.seq === cursor.seq)
       throw new Error("History pagination did not advance.");
     cursor = page.endCursor;
   }
-  collectPage(index, cwd, tail);
+  await collectPage(index, directory, cwd, tail);
   return index;
 }
 
@@ -142,8 +146,8 @@ async function scan(
   assertPage(tail);
   const cwd = await agentDirectory(ref, tail);
   const index =
-    (await incremental(ref, cwd, tail, previous)) ??
-    (await rebuild(ref, cwd, tail));
+    (await incremental(ref, directory, cwd, tail, previous)) ??
+    (await rebuild(ref, directory, cwd, tail));
   const previousRows = new Map(previous.items.map((item) => [item.id, item]));
   for (const [id, item] of index) {
     const old = previousRows.get(id);

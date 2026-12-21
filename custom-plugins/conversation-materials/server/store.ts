@@ -179,6 +179,7 @@ export async function previewMaterial(material: Material) {
       return { message: "Open the file in the workspace to preview it." };
     const data = await boundedRead(path, mime ? MAX_PREVIEW : 256 * 1024);
     if (!data) return { message: "File is too large for the compact preview." };
+    if (material.origin === "diagram") return { markdown: data.toString("utf8") };
     return mime
       ? { dataUri: `data:${mime};base64,${data.toString("base64")}` }
       : { text: data.toString("utf8") };

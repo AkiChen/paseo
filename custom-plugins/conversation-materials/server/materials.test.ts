@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extractMaterials, makeMaterial, mergeMaterials } from "./extract";
+import { extractDiagrams, saveInlineDiagrams } from "./diagrams";
 import {
   emptyIndex,
   indexDirectory,
@@ -181,6 +182,40 @@ describe("conversation materials", () => {
     ).toMatchObject([
       { target: "/mnt/artifacts/report.pdf", category: "output" },
     ]);
+  });
+
+  it("indexes complete inline diagrams, ignores unrelated examples and preserves their preview", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "conversation-diagrams-test-"));
+    directories.push(directory);
+    const text = [
+      "Generated diagrams",
+      "````markdown",
+      "```mermaid",
+      "flowchart TD",
+      "  example --> ignored",
+      "```",
+      "````",
+      "```mermaid",
+      "flowchart LR",
+      "  Start --> Done",
+      "```",
+      "~~~mmd",
+      "sequenceDiagram",
+      "  Alice->>Bob: hello",
+      "~~~",
+      "```mermaid",
+      "flowchart TD",
+      "  unfinished --> block",
+    ].join("\n");
+    expect(extractDiagrams(text)).toHaveLength(2);
+    const message = entry(2652, { type: "assistant_message", text });
+    const rows = await saveInlineDiagrams(directory, directory, message);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ category: "output", origin: "diagram", targetKind: "file", seq: 2652 });
+    expect(rows[0].title).toContain("flowchart");
+    expect(await previewMaterial(rows[0])).toEqual({ markdown: "```mermaid\nflowchart LR\n  Start --> Done\n```\n" });
+    expect(await saveInlineDiagrams(directory, directory, message)).toEqual(rows);
+    expect(await saveInlineDiagrams(directory, directory, entry(2653, { type: "user_message", text }))).toEqual([]);
   });
 
   it("persists separate agent indexes and previews a frozen output after the original changes", async () => {

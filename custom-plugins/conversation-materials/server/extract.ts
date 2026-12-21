@@ -258,6 +258,7 @@ export function mergeMaterials(
     write: 0,
     manual: 4,
     asset: 4,
+    diagram: 0,
   };
   for (const entry of entries) {
     const previous = index.get(entry.id);

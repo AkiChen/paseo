@@ -11,6 +11,7 @@ export const originSchema = z.enum([
   "reference",
   "manual",
   "asset",
+  "diagram",
 ]);
 export const materialSchema = z.object({
   id: z.string(),
@@ -41,6 +42,7 @@ export const previewRpc = defineRpc({
   input: agentInput.extend({ id: z.string() }),
   output: z.object({
     text: z.string().optional(),
+    markdown: z.string().optional(),
     dataUri: z.string().optional(),
     message: z.string().optional(),
   }),

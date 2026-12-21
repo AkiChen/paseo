@@ -18,6 +18,7 @@ import {
 } from "@getpaseo/plugin/client";
 import {
   Icon,
+  Markdown,
   ScrollView,
   TextInput,
   copyText,
@@ -66,6 +67,7 @@ function Action({
 }
 
 function fileIcon(item: Material) {
+  if (item.origin === "diagram") return "Workflow";
   if (item.targetKind === "web") return "Globe";
   if (/\.(png|jpe?g|gif|svg|webp)$/i.test(item.target)) return "Image";
   if (/\.(csv|xlsx?|tsv)$/i.test(item.target)) return "Table";
@@ -479,6 +481,7 @@ function AgentMaterials({
                 style={{ width: "100%", height: 200 }}
               />
             ) : null}
+            {details.data?.markdown ? <Markdown>{details.data.markdown}</Markdown> : null}
             {details.data?.text !== undefined ? (
               <Text
                 selectable
