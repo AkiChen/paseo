@@ -55,6 +55,35 @@ function until<T>(read: () => T | undefined | false, what: string): Promise<T> {
 }
 
 describe("HtmlFrame on web", () => {
+  it("verifies the actual document when the iframe emits initial load events before it is ready", async () => {
+    const errors: HtmlFrameErrorEvent[] = [];
+    const ref = createRef<HtmlFrameHandle>();
+    const messages: unknown[] = [];
+    let loaded = false;
+    const props: HtmlFrameProps = {
+      html: '<script>window.addEventListener("message", function (event) { window.parent.postMessage(event.data, "*"); });</script>',
+      onLoad: () => {
+        loaded = true;
+      },
+      onError: (event) => errors.push(event),
+      onMessage: (message) => messages.push(message),
+    };
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root?.render(<HtmlFrame ref={ref} {...props} />));
+    const frame = container.querySelector("iframe")!;
+    frame.dispatchEvent(new Event("load"));
+    frame.dispatchEvent(new Event("load"));
+    ref.current?.postMessage("dashboard-data");
+    await until(
+      () => loaded && messages.includes("dashboard-data"),
+      "verified document and queued data",
+    );
+    expect(errors).toEqual([]);
+    expect(container.querySelector("iframe")).toBe(frame);
+  });
+
   it("sandboxes the frame with scripts only and an opaque origin", async () => {
     const frame = await mount({ html: "<p>hi</p>" });
     expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
@@ -123,7 +152,9 @@ describe("HtmlFrame on web", () => {
     const errors: HtmlFrameErrorEvent[] = [];
     await mount({
       html: '<script>throw new Error("kaboom")</script>',
-      csp: { resourceDomains: ["http://insecure.example.com", "https://ok.example.com"] },
+      csp: {
+        resourceDomains: ["http://insecure.example.com", "https://ok.example.com"],
+      },
       onError: (event) => errors.push(event),
     });
     await until(() => mentions(errors, "kaboom"), "script error");
@@ -220,9 +251,19 @@ describe("HtmlFrame on web", () => {
       return current && current !== frame ? current : undefined;
     }, "replacement frame");
     expect(blank.getAttribute("srcdoc")).not.toContain("<script>");
+    // A public verification probe may reach the untrusted destination, but no queued
+    // application message can reach it without the original document's bootstrap token.
+    const stolen = received.filter(
+      (item) => typeof item === "object" && item !== null && "stolen" in item,
+    );
     expect(
-      received.some((item) => typeof item === "object" && item !== null && "stolen" in item),
-    ).toBe(false);
+      stolen.every(
+        (item) =>
+          (item as { stolen: unknown }).stolen &&
+          JSON.stringify((item as { stolen: unknown }).stolen) ===
+            JSON.stringify({ __paseoHtmlFrame: "verify" }),
+      ),
+    ).toBe(true);
   });
 
   it("does not follow SVG <a> or <area> link clicks", async () => {

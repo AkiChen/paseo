@@ -1,14 +1,14 @@
 import {
   forwardRef,
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { routePageMessage } from "./messages";
+import { INTERNAL_MARKER, routePageMessage } from "./messages";
 import { PageOutbox } from "./outbox";
 import type { HtmlFrameHandle, HtmlFrameProps } from "./types";
 import { useHtmlFrameState } from "./use-html-frame-state";
@@ -18,11 +18,11 @@ import { useHtmlFrameState } from "./use-html-frame-state";
 // file-panels/html-preview.web.tsx and the Mermaid runtime.
 const SANDBOX = "allow-scripts";
 
-// An iframe that navigates itself fires `load` without our bootstrap token (if it navigated
-// synchronously before load) or fires `load` a second time (after initial load). Either way, the
-// frame is replaced with an empty page instead of showing wherever it went.
+// Authenticate the document after load, then refuse subsequent navigations. Browsers may
+// fire an initial about:blank load before srcdoc is ready, so each unverified load gets its
+// own handshake and cannot release the outbox until the bootstrap answers.
 const BLANK_DOCUMENT = "<!doctype html><title></title>";
-const READY_TOKEN_GRACE_MS = 50;
+const READY_TOKEN_GRACE_MS = 2_000;
 
 export const HtmlFrame = forwardRef<HtmlFrameHandle, HtmlFrameProps>(
   function HtmlFrame(props, ref) {
@@ -30,8 +30,8 @@ export const HtmlFrame = forwardRef<HtmlFrameHandle, HtmlFrameProps>(
     const { document, token, sizing, handleRouted, callbacks } = useHtmlFrameState(props, "web");
     const iframe = useRef<HTMLIFrameElement | null>(null);
     const [navigated, setNavigated] = useState<string | null>(null);
-    const loads = useRef(0);
     const verified = useRef(false);
+    const verificationPort = useRef<MessagePort | null>(null);
     const unverifiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const active = props.active !== false;
     const lastHeight = useRef(sizing.height);
@@ -44,7 +44,7 @@ export const HtmlFrame = forwardRef<HtmlFrameHandle, HtmlFrameProps>(
     const outbox = useRef<PageOutbox | null>(null);
     if (outbox.current === null) {
       outbox.current = new PageOutbox(
-        (text) => iframe.current?.contentWindow?.postMessage(JSON.parse(text), "*"),
+        (text) => verificationPort.current?.postMessage(JSON.parse(text)),
         (message) =>
           callbacks.current.onError?.({
             type: "message",
@@ -65,6 +65,8 @@ export const HtmlFrame = forwardRef<HtmlFrameHandle, HtmlFrameProps>(
     );
 
     const clearUnverifiedTimer = useCallback(() => {
+      verificationPort.current?.close();
+      verificationPort.current = null;
       if (unverifiedTimer.current !== null) {
         clearTimeout(unverifiedTimer.current);
         unverifiedTimer.current = null;
@@ -83,53 +85,60 @@ export const HtmlFrame = forwardRef<HtmlFrameHandle, HtmlFrameProps>(
       });
     }, [clearUnverifiedTimer, document, callbacks]);
 
-    const handleReadyToken = useCallback(
-      (receivedToken: string) => {
-        if (refusedRef.current || verified.current || loads.current > 1) return;
-        if (receivedToken !== token) return;
-        verified.current = true;
-        clearUnverifiedTimer();
-        outbox.current?.loaded();
-        callbacks.current.onLoad?.();
-      },
-      [clearUnverifiedTimer, token, callbacks],
-    );
-
-    useEffect(() => {
-      loads.current = 0;
+    useLayoutEffect(() => {
       verified.current = false;
       clearUnverifiedTimer();
       outbox.current?.reset();
       return clearUnverifiedTimer;
     }, [document, active, clearUnverifiedTimer]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
       if (!active || refused) return;
       function receive(event: MessageEvent): void {
         if (refusedRef.current) return;
         if (event.source === null || event.source !== iframe.current?.contentWindow) return;
-        handleRouted(routePageMessage(event.data), handleReadyToken);
+        handleRouted(routePageMessage(event.data));
       }
       window.addEventListener("message", receive);
       return () => window.removeEventListener("message", receive);
-    }, [active, refused, handleRouted, handleReadyToken]);
+    }, [active, refused, handleRouted]);
 
     const onLoad = useCallback(() => {
       if (refusedRef.current) return;
-      loads.current += 1;
-      if (loads.current > 1) {
+      if (verified.current) {
         refuseNavigation();
         return;
       }
-      if (verified.current) return;
       clearUnverifiedTimer();
+      const channel = new MessageChannel();
+      verificationPort.current = channel.port1;
+      channel.port1.addEventListener("message", (event) => {
+        if (
+          verificationPort.current !== channel.port1 ||
+          refusedRef.current ||
+          verified.current ||
+          event.data !== token
+        )
+          return;
+        verified.current = true;
+        if (unverifiedTimer.current !== null) {
+          clearTimeout(unverifiedTimer.current);
+          unverifiedTimer.current = null;
+        }
+        outbox.current?.loaded();
+        callbacks.current.onLoad?.();
+      });
+      channel.port1.start();
       unverifiedTimer.current = setTimeout(() => {
         unverifiedTimer.current = null;
         if (!verified.current && !refusedRef.current) {
           refuseNavigation();
         }
       }, READY_TOKEN_GRACE_MS);
-    }, [clearUnverifiedTimer, refuseNavigation]);
+      iframe.current?.contentWindow?.postMessage({ [INTERNAL_MARKER]: "verify" }, "*", [
+        channel.port2,
+      ]);
+    }, [clearUnverifiedTimer, refuseNavigation, token, callbacks]);
 
     const style = useMemo(
       () => ({

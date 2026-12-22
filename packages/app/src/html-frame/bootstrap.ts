@@ -325,8 +325,22 @@ const SOURCE = `(function () {
   }
 
   var readySent = false;
+  // The host probes the loaded document over a fresh port. A delayed message from
+  // a previous document cannot authenticate a later iframe load.
+  if (PLATFORM === "web" && TOKEN) {
+    window.addEventListener("message", function (event) {
+      var data = event.data;
+      if (event.source !== window.parent || !data || data[MARKER] !== "verify" || !event.ports[0]) return;
+      event.stopImmediatePropagation();
+      var port = event.ports[0];
+      port.onmessage = function (message) {
+        window.dispatchEvent(new MessageEvent("message", { data: message.data, source: window.parent }));
+      };
+      port.postMessage(TOKEN);
+    }, true);
+  }
   function signalReady() {
-    if (readySent || !TOKEN) return;
+    if (readySent || !TOKEN || PLATFORM === "web") return;
     readySent = true;
     internal({ type: "ready", token: TOKEN });
   }
