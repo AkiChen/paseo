@@ -566,6 +566,63 @@ async function mountCompactSidebar(): Promise<HTMLDivElement> {
 }
 
 describe("Phone sidebar top line", () => {
+  it("shows separate live status counts in collapsed agent topics", async () => {
+    installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
+    const container = await mountCompactSidebar();
+    const topic = "status-summary-test";
+    const states = [
+      { id: "waiting", status: "idle", requiresAttention: true, attentionReason: "permission" },
+      { id: "review-a", status: "idle", requiresAttention: true, attentionReason: null },
+      { id: "review-b", status: "idle", requiresAttention: true, attentionReason: null },
+      { id: "running", status: "running", requiresAttention: false, attentionReason: null },
+      { id: "failed", status: "error", requiresAttention: true, attentionReason: "error" },
+      { id: "done", status: "idle", requiresAttention: false, attentionReason: null },
+    ] as const;
+    const agents = new Map(
+      states.map((state) => [
+        state.id,
+        {
+          ...agentFixture,
+          ...state,
+          serverId: USAGE_HOST_ID,
+          title: state.id,
+          labels: { "paseo.sidebar.topic": topic },
+        },
+      ]),
+    );
+    await act(async () => {
+      const { sessions } = useSessionStore.getState();
+      useSessionStore.setState({
+        sessions: {
+          ...sessions,
+          [USAGE_HOST_ID]: { ...sessions[USAGE_HOST_ID]!, agents },
+        },
+      });
+      useSidebarListModeStore.getState().setMode("agents");
+      useSidebarCollapsedSectionsStore.getState().setAgentSectionExpanded(`topic:${topic}`, false);
+    });
+    const header = container.querySelector<HTMLElement>(
+      `[data-testid="sidebar-agent-topic-${topic}"]`,
+    )!;
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    const count = (status: string) =>
+      header.querySelector(`[data-testid="sidebar-agent-topic-count-${status}"]`);
+    expect(count("waiting")?.textContent).toBe("1");
+    expect(count("attention")?.textContent).toBe("2");
+    expect(count("running")?.textContent).toBe("1");
+    expect(count("failed")?.textContent).toBe("1");
+    expect(count("done")).toBeNull();
+    const icon = (status: string) =>
+      header.querySelector<HTMLElement>(`[data-testid="agent-status-icon-${status}"]`)!;
+    await expect.poll(() => icon("waiting").getAnimations({ subtree: true }).length).toBe(3);
+    expect(icon("attention").getAnimations({ subtree: true })).toHaveLength(2);
+    expect(icon("running").getAnimations({ subtree: true })).toHaveLength(2);
+    expect(icon("failed").getAnimations({ subtree: true })).toHaveLength(2);
+    await act(async () => header.click());
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(count("attention")).toBeNull();
+  });
+
   it("places the training dashboard beside the list mode switch without a Plugins group", async () => {
     pointerControl.setPointerMode("touch");
     installUsageHost({ listUsageReports: async () => ({ reports: [] }) });

@@ -1,4 +1,3 @@
-import Eye from "lucide-react-native/icons/eye";
 import { Archive, Folder, FolderOpen, Trash2 } from "lucide-react-native";
 import Pencil from "lucide-react-native/icons/pencil";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
@@ -8,6 +7,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { AdaptiveRenameModal } from "@/components/rename-modal";
 import { DensityIcon } from "@/components/ui/density-icon";
 import { AgentStatusDot } from "@/components/agent-status-dot";
+import { useAgentStatusSummaryItems } from "@/components/headers/agent-status-summary-items";
 import { getModelIcon } from "@/components/model-icons";
 import { SidebarAgentListSkeleton } from "@/components/sidebar-agent-list-skeleton";
 import { StatusRing } from "@/components/status-ring";
@@ -25,7 +25,6 @@ import { useOptionalToast } from "@/contexts/toast-context";
 import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
-import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { useDeleteAgent, type DeleteAgentInput } from "@/hooks/use-delete-agent";
 import { useHostProjects } from "@/projects/host-projects";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
@@ -349,7 +348,7 @@ export function SidebarRecentAgentsList({
                 id={id}
                 name={name}
                 expanded={expanded}
-                groups={statusGroups}
+                agents={topic.agents}
                 onToggle={() => setSectionExpanded(key, !expanded)}
                 onRename={() =>
                   setNameEditor({ kind: "renameTopic", topicId: id, currentTitle: name })
@@ -441,22 +440,20 @@ function AgentTopicHeader({
   id,
   name,
   expanded,
-  groups,
+  agents,
   onToggle,
   onRename,
 }: {
   id: string;
   name: string;
   expanded: boolean;
-  groups: readonly RecentAgentGroup[];
+  agents: readonly AggregatedAgent[];
   onToggle: () => void;
   onRename: () => void;
 }) {
   const { t } = useTranslation();
-  const statuses = groups.filter(({ bucket }) => bucket !== "done");
-  const summary = statuses
-    .map(({ bucket, agents }) => `${getStatusBucketLabel(bucket, t)} ${agents.length}`)
-    .join(", ");
+  const statuses = useAgentStatusSummaryItems(agents);
+  const summary = statuses.map(({ label }) => label).join(", ");
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -476,18 +473,14 @@ function AgentTopicHeader({
         </Text>
         {!expanded && statuses.length > 0 ? (
           <View aria-hidden style={styles.topicCounts}>
-            {statuses.map(({ bucket: status, agents }) => (
+            {statuses.map(({ key: status, count, icon }) => (
               <View
                 key={status}
                 style={styles.topicCount}
                 testID={`sidebar-agent-topic-count-${status}`}
               >
-                {status === "attention" ? (
-                  <DensityIcon icon={Eye} size="sm" color="foregroundMuted" />
-                ) : (
-                  <StatusRing />
-                )}
-                <Text style={styles.topicCountText}>{agents.length}</Text>
+                {icon}
+                <Text style={styles.topicCountText}>{count}</Text>
               </View>
             ))}
           </View>

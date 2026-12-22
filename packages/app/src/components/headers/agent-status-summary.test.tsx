@@ -80,20 +80,10 @@ vi.mock("@/components/ui/pane-content-toolbar", () => ({
     ),
 }));
 
-vi.mock("lucide-react-native", () => {
-  const icon = (name: string) => {
-    const Icon = (props: Record<string, unknown>) =>
-      React.createElement("span", { ...props, "data-icon": name });
-    Icon.displayName = name;
-    return Icon;
-  };
-  return {
-    CircleCheck: icon("CircleCheck"),
-    CircleDot: icon("CircleDot"),
-    CircleX: icon("CircleX"),
-    MessageCircleWarning: icon("MessageCircleWarning"),
-  };
-});
+vi.mock("./agent-status-icon", () => ({
+  AgentStatusIcon: ({ status, color }: { status: string; color: string }) =>
+    React.createElement("span", { "data-testid": `agent-status-icon-${status}`, color }),
+}));
 
 vi.mock("@/hooks/use-aggregated-agents", () => ({
   useAggregatedAgents: () => ({ agents: mocks.agents }),
@@ -195,13 +185,40 @@ describe("AgentStatusSummary", () => {
   it("lists the live buckets it will not keep quiet about", () => {
     setAgents([
       createAgent({ id: "permission", pendingPermissionCount: 1 }),
+      createAgent({ id: "review", requiresAttention: true }),
       createAgent({ id: "running", status: "running" }),
+      createAgent({
+        id: "failed",
+        status: "error",
+        requiresAttention: true,
+        attentionReason: "error",
+      }),
     ]);
     const view = mount();
 
     expect(view.querySelector('[data-testid="agent-status-summary"]')).not.toBeNull();
     expect(view.querySelector('[data-testid="agent-status-summary-waiting"]')).not.toBeNull();
+    expect(
+      view
+        .querySelector(
+          '[data-testid="agent-status-summary-waiting"] [data-testid="agent-status-icon-waiting"]',
+        )
+        ?.getAttribute("color"),
+    ).toBe(theme.colors.statusDotWarning);
+    expect(
+      view
+        .querySelector(
+          '[data-testid="agent-status-summary-attention"] [data-testid="agent-status-icon-attention"]',
+        )
+        ?.getAttribute("color"),
+    ).toBe(theme.colors.statusDotSuccess);
     expect(view.querySelector('[data-testid="agent-status-summary-running"]')).not.toBeNull();
+    expect(
+      view.querySelector('[data-testid="agent-status-icon-running"]')?.getAttribute("color"),
+    ).toBe(theme.colors.statusDotRunning);
+    expect(
+      view.querySelector('[data-testid="agent-status-icon-failed"]')?.getAttribute("color"),
+    ).toBe(theme.colors.statusDotDanger);
   });
 
   it("opens the sidebar on its Agents list when a count is pressed", () => {
