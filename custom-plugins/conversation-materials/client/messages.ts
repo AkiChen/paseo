@@ -23,12 +23,15 @@ export const messages = defineTranslations({
       attach: "Add to chat",
       back: "Return to conversation",
       unavailable: "Preview unavailable",
+      previewTruncated: "Preview truncated. Open the file for the full content.",
       filter: "Search materials",
       loading: "Indexing conversation…",
       recorded: "Timeline entry",
       snapshot: "Saved snapshot",
     },
     "zh-CN": {
+      previewTruncated:
+        "\u9884\u89c8\u5df2\u622a\u65ad\uff0c\u8bf7\u6253\u5f00\u6587\u4ef6\u67e5\u770b\u5b8c\u6574\u5185\u5bb9\u3002",
       title: "会话资料",
       output: "输出内容",
       source: "来源",

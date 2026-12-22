@@ -16,6 +16,7 @@ export function toPluginTheme(theme: Theme): PluginTheme {
       statusWarning: theme.colors.statusWarning,
       statusDanger: theme.colors.statusDanger,
     },
+    fontFamily: { ui: theme.fontFamily.ui, mono: theme.fontFamily.mono },
     fontSize: {
       sm: theme.fontSize.sm,
       base: theme.fontSize.base,

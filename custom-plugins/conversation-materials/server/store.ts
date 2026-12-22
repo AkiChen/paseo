@@ -1,13 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  mkdir,
-  open,
-  readFile,
-  realpath,
-  rename,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, open, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
@@ -24,11 +16,7 @@ export const indexSchema = z.object({
 });
 export type StoredIndex = z.infer<typeof indexSchema>;
 const home = process.env.PASEO_HOME ?? join(homedir(), ".paseo");
-export const materialsRoot = join(
-  home,
-  "plugin-data",
-  "conversation-materials"
-);
+export const materialsRoot = join(home, "plugin-data", "conversation-materials");
 export const assetsRoot = join(home, "plugin-data", "assets");
 export const emptyIndex = (): StoredIndex => ({
   cursor: null,
@@ -61,8 +49,9 @@ const images: Record<string, string> = {
   ".gif": "image/gif",
   ".webp": "image/webp",
 };
+const markdownExtensions = new Set([".md", ".markdown", ".mdown", ".mkd"]);
 const textExtensions = new Set([
-  ".md",
+  ...markdownExtensions,
   ".txt",
   ".csv",
   ".tsv",
@@ -87,9 +76,7 @@ export function indexDirectory(agentId: string, root = materialsRoot) {
 
 export async function readIndex(directory: string): Promise<StoredIndex> {
   try {
-    return indexSchema.parse(
-      JSON.parse(await readFile(join(directory, "index.json"), "utf8"))
-    );
+    return indexSchema.parse(JSON.parse(await readFile(join(directory, "index.json"), "utf8")));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyIndex();
     throw error;
@@ -121,12 +108,7 @@ async function boundedRead(path: string, max: number) {
     const buffer = Buffer.alloc(max + 1);
     let offset = 0;
     while (offset < buffer.length) {
-      const read = await handle.read(
-        buffer,
-        offset,
-        buffer.length - offset,
-        offset
-      );
+      const read = await handle.read(buffer, offset, buffer.length - offset, offset);
       if (read.bytesRead === 0) break;
       offset += read.bytesRead;
     }
@@ -137,13 +119,8 @@ async function boundedRead(path: string, max: number) {
 }
 
 // A content-addressed copy makes small deliverables independent of later edits, as in Assets.
-export async function snapshotOutput(
-  directory: string,
-  cwd: string,
-  material: Material
-) {
-  if (material.targetKind !== "file" || material.category !== "output")
-    return material;
+export async function snapshotOutput(directory: string, cwd: string, material: Material) {
+  if (material.targetKind !== "file" || material.category !== "output") return material;
   const ext = extname(material.target).toLowerCase();
   if (!snapshotExtensions.has(ext)) return material;
   try {
@@ -152,15 +129,12 @@ export async function snapshotOutput(
     const data = await boundedRead(source, MAX_PREVIEW);
     if (!data) return material;
     const snapshots = join(directory, "snapshots");
-    const file = join(
-      snapshots,
-      createHash("sha256").update(data).digest("hex") + ext
-    );
+    const file = join(snapshots, createHash("sha256").update(data).digest("hex") + ext);
     await mkdir(snapshots, { recursive: true });
     await writeFile(file, data, { flag: "wx", mode: 0o600 }).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code !== "EEXIST") throw error;
-      }
+      },
     );
     return { ...material, snapshot: file };
   } catch {
@@ -169,8 +143,7 @@ export async function snapshotOutput(
 }
 
 export async function previewMaterial(material: Material) {
-  if (material.targetKind !== "file")
-    return { message: "Open the web source in your browser." };
+  if (material.targetKind !== "file") return { message: "Open the web source in your browser." };
   const path = material.snapshot ?? material.target;
   try {
     const ext = extname(path).toLowerCase();
@@ -179,7 +152,11 @@ export async function previewMaterial(material: Material) {
       return { message: "Open the file in the workspace to preview it." };
     const data = await boundedRead(path, mime ? MAX_PREVIEW : 256 * 1024);
     if (!data) return { message: "File is too large for the compact preview." };
-    if (material.origin === "diagram") return { markdown: data.toString("utf8") };
+    if (
+      material.origin === "diagram" ||
+      markdownExtensions.has(extname(material.target).toLowerCase())
+    )
+      return { markdown: data.toString("utf8") };
     return mime
       ? { dataUri: `data:${mime};base64,${data.toString("base64")}` }
       : { text: data.toString("utf8") };
@@ -198,16 +175,16 @@ const assetsSchema = z.object({
           path: z.string(),
           sourcePath: z.string(),
           createdAt: z.string(),
-        })
+        }),
       ),
-    })
+    }),
   ),
 });
 
 export async function savedAssets(agentId: string) {
   try {
     const { artifacts } = assetsSchema.parse(
-      JSON.parse(await readFile(join(assetsRoot, "index.json"), "utf8"))
+      JSON.parse(await readFile(join(assetsRoot, "index.json"), "utf8")),
     );
     const root = await realpath(assetsRoot);
     const result: {
@@ -222,8 +199,7 @@ export async function savedAssets(agentId: string) {
         let snapshot: string | undefined;
         try {
           const file = await realpath(version.path);
-          if (inside(root, file) && (await stat(file)).isFile())
-            snapshot = file;
+          if (inside(root, file) && (await stat(file)).isFile()) snapshot = file;
         } catch {
           /* Keep the source reference when the snapshot has been removed. */
         }

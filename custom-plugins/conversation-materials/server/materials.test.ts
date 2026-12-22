@@ -47,10 +47,8 @@ describe("conversation materials", () => {
         4,
         tool({
           type: "search",
-          webResults: [
-            { title: "Research", url: "https://example.org/research" },
-          ],
-        })
+          webResults: [{ title: "Research", url: "https://example.org/research" }],
+        }),
       ),
       entry(5, {
         type: "assistant_message",
@@ -60,50 +58,29 @@ describe("conversation materials", () => {
     ])
       mergeMaterials(combined, extractMaterials(cwd, item));
     const items = [...combined.values()];
-    expect(
-      items.find((item) => item.target.endsWith("report.md"))
-    ).toMatchObject({
+    expect(items.find((item) => item.target.endsWith("report.md"))).toMatchObject({
       category: "output",
       origin: "write",
     });
-    expect(
-      items.find((item) => item.target.endsWith("config.yaml"))
-    ).toMatchObject({
+    expect(items.find((item) => item.target.endsWith("config.yaml"))).toMatchObject({
       category: "source",
       origin: "read",
     });
-    expect(
-      items.find((item) => item.target.endsWith("image.png"))
-    ).toMatchObject({
+    expect(items.find((item) => item.target.endsWith("image.png"))).toMatchObject({
       category: "source",
       origin: "user",
       title: "Screenshot",
     });
-    expect(
-      items.find((item) => item.target === "https://example.org/paper")
-    ).toMatchObject({
+    expect(items.find((item) => item.target === "https://example.org/paper")).toMatchObject({
       origin: "user",
     });
-    expect(
-      items.find((item) => item.target === "https://example.org/research")
-    ).toMatchObject({
+    expect(items.find((item) => item.target === "https://example.org/research")).toMatchObject({
       title: "Research",
     });
-    expect(items.some((item) => item.target.endsWith("failed.txt"))).toBe(
-      false
-    );
+    expect(items.some((item) => item.target.endsWith("failed.txt"))).toBe(false);
+    expect(makeMaterial(cwd, "javascript:alert(1)", "source", "manual", null, now)).toBeNull();
     expect(
-      makeMaterial(cwd, "javascript:alert(1)", "source", "manual", null, now)
-    ).toBeNull();
-    expect(
-      makeMaterial(
-        cwd,
-        "https://user:password@example.org/",
-        "source",
-        "manual",
-        null,
-        now
-      )
+      makeMaterial(cwd, "https://user:password@example.org/", "source", "manual", null, now),
     ).toBeNull();
   });
 
@@ -129,8 +106,8 @@ describe("conversation materials", () => {
           command,
           output: `${image}\n${source}\n-rw------- 1 root root 503K Dec 18 ${image}`,
           exitCode: 0,
-        })
-      )
+        }),
+      ),
     );
     expect(extracted).toHaveLength(1);
     expect(extracted[0]).toMatchObject({
@@ -148,9 +125,9 @@ describe("conversation materials", () => {
             command: `ls -lh "${image}"`,
             output: image,
             exitCode: 0,
-          })
-        )
-      )
+          }),
+        ),
+      ),
     ).toEqual([]);
     expect(
       extractMaterials(
@@ -162,9 +139,9 @@ describe("conversation materials", () => {
             command,
             output: image,
             exitCode: 1,
-          })
-        )
-      )
+          }),
+        ),
+      ),
     ).toEqual([]);
     expect(
       extractMaterials(
@@ -176,12 +153,10 @@ describe("conversation materials", () => {
             command: "python report.py",
             output: "Saved to /mnt/artifacts/report.pdf",
             exitCode: 0,
-          })
-        )
-      )
-    ).toMatchObject([
-      { target: "/mnt/artifacts/report.pdf", category: "output" },
-    ]);
+          }),
+        ),
+      ),
+    ).toMatchObject([{ target: "/mnt/artifacts/report.pdf", category: "output" }]);
   });
 
   it("indexes complete inline diagrams, ignores unrelated examples and preserves their preview", async () => {
@@ -211,17 +186,24 @@ describe("conversation materials", () => {
     const message = entry(2652, { type: "assistant_message", text });
     const rows = await saveInlineDiagrams(directory, directory, message);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ category: "output", origin: "diagram", targetKind: "file", seq: 2652 });
+    expect(rows[0]).toMatchObject({
+      category: "output",
+      origin: "diagram",
+      targetKind: "file",
+      seq: 2652,
+    });
     expect(rows[0].title).toContain("flowchart");
-    expect(await previewMaterial(rows[0])).toEqual({ markdown: "```mermaid\nflowchart LR\n  Start --> Done\n```\n" });
+    expect(await previewMaterial(rows[0])).toEqual({
+      markdown: "```mermaid\nflowchart LR\n  Start --> Done\n```\n",
+    });
     expect(await saveInlineDiagrams(directory, directory, message)).toEqual(rows);
-    expect(await saveInlineDiagrams(directory, directory, entry(2653, { type: "user_message", text }))).toEqual([]);
+    expect(
+      await saveInlineDiagrams(directory, directory, entry(2653, { type: "user_message", text })),
+    ).toEqual([]);
   });
 
   it("persists separate agent indexes and previews a frozen output after the original changes", async () => {
-    const directory = await mkdtemp(
-      join(tmpdir(), "conversation-materials-test-")
-    );
+    const directory = await mkdtemp(join(tmpdir(), "conversation-materials-test-"));
     directories.push(directory);
     const original = join(directory, "report.md");
     await writeFile(original, "# Original");
@@ -240,7 +222,7 @@ describe("conversation materials", () => {
     expect((await readIndex(agentB)).items).toEqual([]);
     expect(await readFile(saved.snapshot!, "utf8")).toBe("# Original");
     expect(await previewMaterial(persisted.items[0]!)).toEqual({
-      text: "# Original",
+      markdown: "# Original",
     });
   });
 });

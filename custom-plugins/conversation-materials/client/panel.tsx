@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Image,
-  Pressable,
-  Text,
-  View,
-  type ScrollView as NativeScrollView,
-} from "react-native";
+import { Image, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useAgent,
@@ -24,12 +18,7 @@ import {
   copyText,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import {
-  listRpc,
-  previewRpc,
-  type Category,
-  type Material,
-} from "../shared/contracts";
+import { listRpc, previewRpc, type Category, type Material } from "../shared/contracts";
 import { messages } from "./messages";
 
 type Theme = PluginWorkspacePanelProps["theme"];
@@ -59,9 +48,7 @@ function Action({
       }}
     >
       <Icon name={icon} size={14} color={theme.colors.foregroundMuted} />
-      <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>
-        {label}
-      </Text>
+      <Text style={{ color: theme.colors.foreground, fontSize: 12 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -72,6 +59,54 @@ function fileIcon(item: Material) {
   if (/\.(png|jpe?g|gif|svg|webp)$/i.test(item.target)) return "Image";
   if (/\.(csv|xlsx?|tsv)$/i.test(item.target)) return "Table";
   return "FileText";
+}
+
+const MAX_TEXT_PREVIEW_CHARS = 20_000;
+const MAX_TEXT_PREVIEW_LINES = 1000;
+
+function TextFilePreview({ text, theme }: { text: string; theme: Theme }) {
+  const { t } = useTranslation(messages);
+  const allLines = text.slice(0, MAX_TEXT_PREVIEW_CHARS).split(/\r\n|\r|\n/);
+  const lines = allLines.slice(0, MAX_TEXT_PREVIEW_LINES);
+  const size = theme.fontSize?.code ?? 12;
+  const font = {
+    fontFamily: theme.fontFamily?.mono ?? "monospace",
+    fontSize: size,
+    lineHeight: Math.ceil(size * 1.5),
+  };
+  const gutterWidth = Math.max(3, String(lines.length).length) * size * 0.65 + 10;
+  return (
+    <View testID="materials-text-preview">
+      {lines.map((line, index) => (
+        <View key={index} style={{ flexDirection: "row", alignItems: "flex-start" }}>
+          <Text
+            selectable={false}
+            style={{
+              ...font,
+              width: gutterWidth,
+              flexShrink: 0,
+              paddingRight: 8,
+              textAlign: "right",
+              color: theme.colors.foregroundMuted,
+            }}
+          >
+            {index + 1}
+          </Text>
+          <Text
+            selectable
+            style={{ ...font, flex: 1, minWidth: 0, color: theme.colors.foreground }}
+          >
+            {line || " "}
+          </Text>
+        </View>
+      ))}
+      {text.length > MAX_TEXT_PREVIEW_CHARS || allLines.length > MAX_TEXT_PREVIEW_LINES ? (
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+          {t("previewTruncated")}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
 const MATERIAL_ROW_HEIGHT = 48;
@@ -98,8 +133,7 @@ function MaterialRows({
   const offset = useRef(0);
   const selectedIndex = items.findIndex((item) => item.id === selectedId);
   const height =
-    (compact ? Math.min(items.length, COMPACT_ROW_LIMIT) : items.length) *
-    MATERIAL_ROW_HEIGHT;
+    (compact ? Math.min(items.length, COMPACT_ROW_LIMIT) : items.length) * MATERIAL_ROW_HEIGHT;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -152,10 +186,7 @@ function MaterialRows({
         >
           <Icon name={fileIcon(item)} size={19} color={c.foregroundMuted} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text
-              numberOfLines={1}
-              style={{ color: c.foreground, fontSize: 13, lineHeight: 17 }}
-            >
+            <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, lineHeight: 17 }}>
               {item.title}
             </Text>
             <Text
@@ -172,24 +203,18 @@ function MaterialRows({
   );
 }
 
-export function MaterialsPanel({
-  workspaceId,
-  theme,
-}: PluginWorkspacePanelProps) {
+export function MaterialsPanel({ workspaceId, theme }: PluginWorkspacePanelProps) {
   const focused = useWorkspaceLayout(workspaceId, (state) => {
     const tab = state.tabs.find((t) => t.id === state.focusedTabId);
-    return tab?.panelId === "paseo/agent" &&
-      typeof tab.params.agentId === "string"
+    return tab?.panelId === "paseo/agent" && typeof tab.params.agentId === "string"
       ? tab.params.agentId
       : null;
   });
   const first = useWorkspaceLayout(workspaceId, (state) => {
     const agent = state.tabs.find(
-      (t) => t.panelId === "paseo/agent" && typeof t.params.agentId === "string"
+      (t) => t.panelId === "paseo/agent" && typeof t.params.agentId === "string",
     );
-    return typeof agent?.params.agentId === "string"
-      ? agent.params.agentId
-      : null;
+    return typeof agent?.params.agentId === "string" ? agent.params.agentId : null;
   });
   const [last, setLast] = useState<string | null>(null);
   useEffect(() => {
@@ -198,19 +223,8 @@ export function MaterialsPanel({
   const agentId = focused ?? last ?? first;
   const { t } = useTranslation(messages);
   if (!agentId)
-    return (
-      <Text style={{ padding: 12, color: theme.colors.foregroundMuted }}>
-        {t("noAgent")}
-      </Text>
-    );
-  return (
-    <AgentMaterials
-      key={agentId}
-      agentId={agentId}
-      workspaceId={workspaceId}
-      theme={theme}
-    />
-  );
+    return <Text style={{ padding: 12, color: theme.colors.foregroundMuted }}>{t("noAgent")}</Text>;
+  return <AgentMaterials key={agentId} agentId={agentId} workspaceId={workspaceId} theme={theme} />;
 }
 
 function AgentMaterials({
@@ -281,7 +295,7 @@ function AgentMaterials({
   const items = (query.data?.items ?? []).filter((item) =>
     (item.title + " " + item.target)
       .toLocaleLowerCase()
-      .includes(filter.trim().toLocaleLowerCase())
+      .includes(filter.trim().toLocaleLowerCase()),
   );
   const guarded = (fn: () => void | Promise<void>) => {
     void Promise.resolve()
@@ -354,12 +368,7 @@ function AgentMaterials({
           >
             {agent?.title || t("title")}
           </Text>
-          <Action
-            theme={theme}
-            label={t("refresh")}
-            icon="RefreshCw"
-            onPress={refresh}
-          />
+          <Action theme={theme} label={t("refresh")} icon="RefreshCw" onPress={refresh} />
         </View>
         <TextInput
           value={filter}
@@ -378,13 +387,9 @@ function AgentMaterials({
             color: c.foreground,
           }}
         />
-        {query.isPending ? (
-          <Text style={{ color: c.foregroundMuted }}>{t("loading")}</Text>
-        ) : null}
+        {query.isPending ? <Text style={{ color: c.foregroundMuted }}>{t("loading")}</Text> : null}
         {query.error ? (
-          <Text style={{ color: c.foregroundMuted }}>
-            {query.error.message}
-          </Text>
+          <Text style={{ color: c.foregroundMuted }}>{query.error.message}</Text>
         ) : null}
         {(["output", "source"] as const).map((category) => {
           const matching = items.filter((item) => item.category === category);
@@ -427,9 +432,7 @@ function AgentMaterials({
                 />
               </Pressable>
               {!isCollapsed && matching.length === 0 ? (
-                <Text style={{ color: c.foregroundMuted, paddingVertical: 5 }}>
-                  {t("none")}
-                </Text>
+                <Text style={{ color: c.foregroundMuted, paddingVertical: 5 }}>{t("none")}</Text>
               ) : null}
               {!isCollapsed && matching.length > 0 ? (
                 <MaterialRows
@@ -459,10 +462,7 @@ function AgentMaterials({
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text
-              numberOfLines={2}
-              style={{ flex: 1, fontWeight: "600", color: c.foreground }}
-            >
+            <Text numberOfLines={2} style={{ flex: 1, fontWeight: "600", color: c.foreground }}>
               {selected.title}
             </Text>
             <Action
@@ -485,18 +485,14 @@ function AgentMaterials({
                 style={{ width: "100%", height: 200 }}
               />
             ) : null}
-            {details.data?.markdown ? <Markdown>{details.data.markdown}</Markdown> : null}
-            {details.data?.text !== undefined ? (
-              <Text
-                selectable
-                style={{
-                  color: c.foreground,
-                  fontSize: 12,
-                  fontFamily: "monospace",
-                }}
-              >
-                {details.data.text.slice(0, 20_000)}
-              </Text>
+            {details.data?.markdown !== undefined ? (
+              <Markdown>{details.data.markdown}</Markdown>
+            ) : details.data?.text !== undefined ? (
+              /\.(md|markdown|mdown|mkd)$/i.test(selected.target) ? (
+                <Markdown>{details.data.text}</Markdown>
+              ) : (
+                <TextFilePreview text={details.data.text} theme={theme} />
+              )
             ) : null}
             {details.data?.message || details.error ? (
               <Text style={{ color: c.foregroundMuted }}>
@@ -507,11 +503,8 @@ function AgentMaterials({
               {selected.target}
             </Text>
             <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>
-              {t(selected.origin)} ·{" "}
-              {new Date(selected.timestamp).toLocaleString(locale)}{" "}
-              {selected.seq !== null
-                ? `· ${t("recorded")} ${selected.seq}`
-                : ""}{" "}
+              {t(selected.origin)} · {new Date(selected.timestamp).toLocaleString(locale)}{" "}
+              {selected.seq !== null ? `· ${t("recorded")} ${selected.seq}` : ""}{" "}
               {selected.snapshot ? `· ${t("snapshot")}` : ""}
             </Text>
           </ScrollView>

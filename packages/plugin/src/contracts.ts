@@ -32,6 +32,8 @@ export interface PluginTheme {
   };
   /** Scaled by Settings > Appearance > Interface / Content / Code size. */
   readonly fontSize?: PluginFontSizes;
+  /** Resolved interface and code font families from Appearance settings. */
+  readonly fontFamily?: { readonly ui: string; readonly mono: string };
 }
 
 export type WorkspaceIndicator =
