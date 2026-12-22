@@ -566,6 +566,57 @@ async function mountCompactSidebar(): Promise<HTMLDivElement> {
 }
 
 describe("Phone sidebar top line", () => {
+  it("places the training dashboard beside the list mode switch without a Plugins group", async () => {
+    pointerControl.setPointerMode("touch");
+    installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
+    const client = getHostRuntimeStore().getClient(USAGE_HOST_ID)!;
+    pluginExecutionApprovals.setDecision(USAGE_HOST_ID, "remote-web-apps", "approved");
+    pluginRegistry.installCatalog(
+      USAGE_HOST_ID,
+      [
+        {
+          id: "remote-web-apps",
+          requirements: { paseo: ">=0.8.0" },
+          clientBundle: `(function() { return { default: function(client) {
+        client.addScreen({ id: "dashboard", title: "Training dashboard", Component: function() { return null; } });
+        client.addSidebarItem({ id: "dashboard", title: "Training dashboard", icon: "ChartNoAxesCombined", surface: "dashboard" });
+        return function() {};
+      } }; })`,
+        },
+      ],
+      { client, audio: { play: async () => 0 } },
+    );
+    pluginRegistry.setCatalogStatus(USAGE_HOST_ID, "ready");
+    const container = await mountCompactSidebar();
+    const mode = container.querySelector<HTMLElement>('[data-testid="sidebar-list-mode"]')!;
+    const shortcut = container.querySelector<HTMLElement>(
+      '[data-testid="plugin-sidebar-remote-web-apps-dashboard"]',
+    )!;
+    expect(shortcut).not.toBeNull();
+    expect(shortcut.textContent).toContain("训练指标");
+    expect(shortcut.getBoundingClientRect().width).toBeGreaterThan(64);
+    expect(mode.parentElement?.contains(shortcut)).toBe(true);
+    expect(shortcut.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      mode.getBoundingClientRect().right,
+    );
+    expect(container.querySelector('[data-testid="sidebar-plugins-header"]')).toBeNull();
+    await page.viewport(1280, 844);
+    await expect.poll(() => Dimensions.get("window").width).toBe(1280);
+    await expect
+      .poll(() => {
+        const wideMode = container.querySelector('[data-testid="sidebar-list-mode"]');
+        const shortcuts = container.querySelectorAll(
+          '[data-testid="plugin-sidebar-remote-web-apps-dashboard"]',
+        );
+        return (
+          shortcuts.length === 1 &&
+          wideMode?.parentElement?.contains(shortcuts[0]!) === true &&
+          shortcuts[0]?.textContent?.includes("训练指标") === true
+        );
+      })
+      .toBe(true);
+  });
+
   it("leaves the final Agents row above the floating buttons when scrolled to the end", async () => {
     pointerControl.setPointerMode("touch");
     installUsageHost({ listUsageReports: async () => ({ reports: [] }) });

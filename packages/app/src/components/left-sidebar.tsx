@@ -543,7 +543,7 @@ function SidebarWorkspaceBody({
   const listLeading = (
     <>
       {leading}
-      <SidebarListModeHeader />
+      <SidebarListModeHeader onBeforeNavigate={closeSidebar} />
     </>
   );
   const hasActiveHostFilter = useSidebarViewStore((state) => state.hostFilters.length > 0);

@@ -10,6 +10,7 @@ export {
   builtinSidebarNavIcon,
   builtinSidebarNavLabelKey,
   builtinSidebarNavShortcutAction,
+  isTrainingDashboardSidebarItem,
   type BuiltinSidebarItemId,
   type PluginSidebarNavItem,
   type SidebarNavItem,

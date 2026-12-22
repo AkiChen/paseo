@@ -44,6 +44,20 @@ export type SidebarNavItem<Section extends SidebarSection = SidebarSection> =
   | BuiltinSidebarNavItem<Section>
   | PluginSidebarNavItem;
 
+/** The training dashboard has its own shortcut beside the workspace/agent mode switch. */
+export function isTrainingDashboardSidebarItem(
+  item: SidebarNavItem,
+): item is PluginSidebarNavItem & {
+  group: Extract<PluginSidebarGroup, { kind: "legacy" }>;
+} {
+  return (
+    item.kind === "plugin" &&
+    item.group.kind === "legacy" &&
+    item.group.pluginId === "remote-web-apps" &&
+    item.group.contributionId === "dashboard"
+  );
+}
+
 const BUILTIN_LABEL_KEYS: Record<BuiltinSidebarItemId, string> = {
   "new-workspace": "sidebar.actions.newWorkspace",
   search: "sidebar.sections.search",
