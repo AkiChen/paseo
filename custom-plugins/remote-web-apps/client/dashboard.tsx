@@ -15,13 +15,19 @@ import {
   setStorage,
   storageInput,
 } from "../shared/contracts";
-import { prepareDashboardHtml } from "./bridge";
+import { dashboardAppearance, prepareDashboardHtml } from "./bridge";
+import { dashboardCacheForHost, type CachedResult } from "./dashboard-cache";
 
 type DashboardProps = {
   theme: PluginWorkspacePanelProps["theme"];
+  hostId: string;
 };
 
-function Dashboard({ theme }: DashboardProps) {
+function Dashboard({ theme, hostId }: DashboardProps) {
+  const cache = dashboardCacheForHost(hostId);
+  const appearance = dashboardAppearance(theme.colors.surface0);
+  const appearanceRef = useRef(appearance);
+  appearanceRef.current = appearance;
   const open = useRpc(openDashboard);
   const request = useRpc(dashboardRequest);
   const save = useRpc(setStorage);
@@ -30,6 +36,8 @@ function Dashboard({ theme }: DashboardProps) {
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [ready, setReady] = useState(false);
+  const retried = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -41,18 +49,49 @@ function Dashboard({ theme }: DashboardProps) {
     let current = true;
     setHtml(null);
     setError(null);
-    void open({}).then(
-      (result) => {
-        if (current) setHtml(prepareDashboardHtml(result.html, result.storage));
-      },
-      (failure) => {
+    setReady(false);
+    void open({})
+      .then((result) => {
+        if (current) {
+          setHtml(prepareDashboardHtml(result.html, result.storage, appearanceRef.current));
+        }
+      })
+      .catch((failure) => {
         if (current) setError(String(failure));
-      },
-    );
+      });
     return () => {
       current = false;
     };
   }, [open, revision]);
+
+  const reload = useCallback(() => {
+    setReady(false);
+    setHtml(null);
+    setError(null);
+    setRevision((value) => value + 1);
+  }, []);
+
+  const recover = useCallback(
+    (message: string) => {
+      if (!retried.current) {
+        retried.current = true;
+        reload();
+      } else {
+        setError(message);
+      }
+    },
+    [reload],
+  );
+
+  useEffect(() => {
+    if (ready || error) return;
+    const timer = setTimeout(() => recover("网页加载超时，请重新加载。"), 20_000);
+    return () => clearTimeout(timer);
+  }, [ready, error, revision, recover]);
+
+  useEffect(() => {
+    if (html && appearance) frame.current?.postMessage({ channel: "dashboard-theme", appearance });
+  }, [html, appearance]);
 
   const onMessage = useCallback(
     async (message: unknown) => {
@@ -84,7 +123,16 @@ function Dashboard({ theme }: DashboardProps) {
           destination?.postMessage({ channel: "dashboard-response", id: data.id, ...response });
       };
       try {
-        const result = await request(requestInput.parse(data));
+        const input = requestInput.parse(data);
+        const cached = data.warm === true ? cache.get(input) : undefined;
+        let result: CachedResult;
+        if (cached) {
+          result = cached;
+        } else {
+          const started = cache.start();
+          result = await request(input);
+          cache.record(input, result, started);
+        }
         // HtmlFrame limits individual messages to 4 MB; transport the response in bounded chunks.
         const size = 200_000;
         for (let offset = 0; offset < Math.max(1, result.body.length); offset += size) {
@@ -93,13 +141,14 @@ function Dashboard({ theme }: DashboardProps) {
             done: offset + size >= result.body.length,
             status: result.status,
             contentType: result.contentType,
+            cachedAt: cached?.cachedAt,
           });
         }
       } catch (failure) {
         send({ error: String(failure) });
       }
     },
-    [request, save, resolveConsole],
+    [request, save, resolveConsole, cache],
   );
 
   return (
@@ -110,14 +159,22 @@ function Dashboard({ theme }: DashboardProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="重新加载网页"
-            onPress={() => setRevision((value) => value + 1)}
+            onPress={() => {
+              retried.current = false;
+              reload();
+            }}
             style={{ alignSelf: "flex-start", paddingVertical: 8 }}
           >
             <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>重新加载</Text>
           </Pressable>
         </View>
       )}
-      {!html && !error && <ActivityIndicator style={{ flex: 1 }} />}
+      {!ready && !error && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 12 }}>
+          <ActivityIndicator />
+          <Text style={{ color: theme.colors.foregroundMuted }}>正在加载训练指标…</Text>
+        </View>
+      )}
       {html && HtmlFrame && (
         <HtmlFrame
           key={revision}
@@ -125,8 +182,13 @@ function Dashboard({ theme }: DashboardProps) {
           html={html}
           fill
           onMessage={onMessage}
+          onLoad={() => setReady(true)}
           onError={(event) => {
-            if (event.type === "load" || event.type === "script") setError(event.message);
+            if (event.type === "load" || event.type === "navigation") {
+              recover(event.message);
+            } else if (event.type === "script" || event.type === "message") {
+              setError(event.message);
+            }
           }}
           testID="remote-web-apps-dashboard"
         />
@@ -140,10 +202,10 @@ function Dashboard({ theme }: DashboardProps) {
   );
 }
 
-export function DashboardPanel({ theme }: PluginWorkspacePanelProps) {
-  return <Dashboard theme={theme} />;
+export function DashboardPanel({ theme, host }: PluginWorkspacePanelProps) {
+  return <Dashboard key={host.id} theme={theme} hostId={host.id} />;
 }
 
-export function DashboardScreen({ theme }: PluginScreenProps) {
-  return <Dashboard theme={theme} />;
+export function DashboardScreen({ theme, host }: PluginScreenProps) {
+  return <Dashboard key={host.id} theme={theme} hostId={host.id} />;
 }

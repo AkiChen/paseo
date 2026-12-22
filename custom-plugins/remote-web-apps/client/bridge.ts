@@ -5,9 +5,42 @@ import { dashboardIconUri } from "./dashboard-icon";
 const bridge = String.raw`
 (() => {
   const pending = new Map();
+  const warmRequests = new Set();
   let sequence = 0;
   const send = (message) => window.parent.postMessage(message, '*');
+  // The webpage's automatic mode should follow Paseo's resolved appearance, including a
+  // manual app theme override. Other media queries still use the WebView's normal behavior.
+  let appearance = INITIAL_APPEARANCE;
+  const mediaQueries = new Set();
+  const nativeMatchMedia = window.matchMedia?.bind(window);
+  if (appearance && nativeMatchMedia) {
+    window.matchMedia = (query) => {
+      const requested = /^\(prefers-color-scheme:\s*(dark|light)\)$/.exec(query)?.[1];
+      if (!requested) return nativeMatchMedia(query);
+      const media = new EventTarget();
+      Object.defineProperties(media, {
+        media: {value: query},
+        matches: {get: () => appearance === requested},
+        onchange: {value: null, writable: true},
+        addListener: {value: listener => media.addEventListener('change', listener)},
+        removeListener: {value: listener => media.removeEventListener('change', listener)}
+      });
+      mediaQueries.add(media);
+      return media;
+    };
+  }
   window.addEventListener('message', ({data}) => {
+    if (data?.channel === 'dashboard-theme') {
+      if ((data.appearance !== 'dark' && data.appearance !== 'light') || data.appearance === appearance) return;
+      appearance = data.appearance;
+      for (const media of mediaQueries) {
+        const event = new Event('change');
+        Object.defineProperties(event, {matches: {value: media.matches}, media: {value: media.media}});
+        media.dispatchEvent(event);
+        media.onchange?.(event);
+      }
+      return;
+    }
     if (data?.channel !== 'dashboard-response') return;
     const request = pending.get(data.id);
     if (!request) return;
@@ -16,9 +49,12 @@ const bridge = String.raw`
     if (!data.done) return;
     pending.delete(data.id);
     request.cleanup();
-    request.resolve(new Response(request.chunks.join(''), {
-      status: data.status, headers: {'Content-Type': data.contentType}
-    }));
+    const headers = {'Content-Type': data.contentType};
+    if (data.cachedAt) {
+      headers['X-Paseo-Cached-At'] = String(data.cachedAt);
+      window.__paseoWarmUsed = true;
+    }
+    request.resolve(new Response(request.chunks.join(''), {status: data.status, headers}));
   });
   window.fetch = (path, options = {}) => new Promise((resolve, reject) => {
     const id = String(++sequence);
@@ -28,7 +64,11 @@ const bridge = String.raw`
     if (signal?.aborted) return abort();
     pending.set(id, { resolve, reject, chunks: [], cleanup });
     signal?.addEventListener('abort', abort, { once: true });
-    send({channel:'dashboard-request', id, path:String(path), method:options.method ?? 'GET', body:options.body});
+    const method = options.method ?? 'GET';
+    const key = method + ' ' + String(path);
+    const warm = window.__paseoUseWarmCache === true && !warmRequests.has(key);
+    warmRequests.add(key);
+    send({channel:'dashboard-request', id, path:String(path), method, body:options.body, warm});
   });
   window.open = (path) => {
     const match = /^\/runs\/console\?job_id=(dlc[a-z0-9]{8,40})$/.exec(String(path));
@@ -77,11 +117,42 @@ const bridge = String.raw`
   Object.defineProperty(window, 'localStorage', {value:storage, configurable:true});
 })();`;
 
-export function prepareDashboardHtml(html: string, storage: Record<string, string>) {
+export type DashboardAppearance = "light" | "dark";
+
+export function dashboardAppearance(surfaceColor: string): DashboardAppearance | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(surfaceColor);
+  if (!match) return null;
+  const [red, green, blue] = match[1]!.match(/.{2}/g)!.map((channel) => parseInt(channel, 16));
+  const brightness = 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  return brightness < 128 ? "dark" : "light";
+}
+
+export function prepareDashboardHtml(
+  html: string,
+  storage: Record<string, string>,
+  appearance: DashboardAppearance | null = null,
+) {
   const initial = JSON.stringify(storage).replace(/</g, "\\u003c");
-  const script = `<script>${bridge.replace("INITIAL_STORAGE", () => initial)}</script>`;
+  const script = `<script>${bridge.replace("INITIAL_STORAGE", () => initial).replace("INITIAL_APPEARANCE", () => JSON.stringify(appearance))}</script>`;
+  // Only opt into a warm start if both upstream refresh integration points exist. If the
+  // dashboard changes its implementation, normal uncached requests remain functional.
+  const startup = /(^|\n)refresh\(\);(?=\r?\n)/;
+  const status = "refreshStatus = '已更新 ' + new Date().toLocaleTimeString() + ' · 每 30 秒刷新';";
+  const warmHtml =
+    startup.test(html) && html.includes(status)
+      ? html
+          .replace(
+            startup,
+            (_, prefix) =>
+              `${prefix}window.__paseoUseWarmCache = true;\nvoid refresh().finally(() => {\n  window.__paseoUseWarmCache = false;\n  if (window.__paseoWarmUsed && !document.hidden && !dataRequest) void refresh();\n});`,
+          )
+          .replace(
+            status,
+            "const cachedAt = Number(response.headers.get('X-Paseo-Cached-At'));\n    refreshStatus = cachedAt ? '缓存 ' + new Date(cachedAt).toLocaleTimeString() + ' · 正在同步' : '已更新 ' + new Date().toLocaleTimeString() + ' · 每 30 秒刷新';",
+          )
+      : html;
   // Installing the bridge first preserves the original page's scripts and UI.
-  return html
+  return warmHtml
     .replace(/<head(?:\s[^>]*)?>/i, (head) => head + script)
     .replace(/<link\b[^>]*rel=["']icon["'][^>]*>/gi, "")
     .replace(
