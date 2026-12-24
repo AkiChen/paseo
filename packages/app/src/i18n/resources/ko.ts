@@ -1475,6 +1475,13 @@ export const ko: TranslationResources = {
       waiting: "대기 중",
       done: "완료",
     },
+    tools: {
+      title: "도구",
+      quick: "고정된 도구",
+      training: "학습 지표",
+      pin: "{{label}} 고정",
+      unpin: "{{label}} 고정 해제",
+    },
     listMode: {
       workspaces: "워크스페이스",
       agents: "에이전트",

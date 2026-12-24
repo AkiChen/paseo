@@ -1490,6 +1490,13 @@ export const ru: TranslationResources = {
       waiting: "Ожидание",
       done: "Готово",
     },
+    tools: {
+      title: "Инструменты",
+      quick: "Закреплённые инструменты",
+      training: "Метрики обучения",
+      pin: "Закрепить {{label}}",
+      unpin: "Открепить {{label}}",
+    },
     listMode: {
       workspaces: "Рабочие пространства",
       agents: "Агенты",

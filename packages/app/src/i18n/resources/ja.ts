@@ -1488,6 +1488,13 @@ export const ja: TranslationResources = {
       waiting: "待機中",
       done: "完了",
     },
+    tools: {
+      title: "ツール",
+      quick: "固定したツール",
+      training: "学習指標",
+      pin: "{{label}}を固定",
+      unpin: "{{label}}の固定を解除",
+    },
     listMode: {
       workspaces: "ワークスペース",
       agents: "エージェント",

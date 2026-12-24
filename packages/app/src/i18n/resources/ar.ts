@@ -1472,6 +1472,13 @@ export const ar: TranslationResources = {
       waiting: "في الانتظار",
       done: "تم",
     },
+    tools: {
+      title: "الأدوات",
+      quick: "الأدوات المثبّتة",
+      training: "مقاييس التدريب",
+      pin: "تثبيت {{label}}",
+      unpin: "إلغاء تثبيت {{label}}",
+    },
     listMode: {
       workspaces: "مساحات العمل",
       agents: "الوكلاء",

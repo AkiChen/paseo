@@ -27,6 +27,7 @@ import { PluginSidebarItem } from "@/plugins/sidebar-items";
 import {
   builtinSidebarNavIcon,
   builtinSidebarNavLabelKey,
+  isThemeWorkshopSidebarItem,
   shownSidebarItems,
   type PluginSidebarNavItem,
   type SidebarPlace,
@@ -105,7 +106,7 @@ export function PhoneMoreSheet({
     [helpLabel],
   );
 
-  const pluginItems = shownSidebarItems(place);
+  const pluginItems = shownSidebarItems(place).filter((item) => !isThemeWorkshopSidebarItem(item));
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} compactMode="sheet">

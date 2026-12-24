@@ -3,7 +3,7 @@ import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CircleGauge from "lucide-react-native/icons/circle-gauge";
 import Plus from "lucide-react-native/icons/plus";
 import Search from "lucide-react-native/icons/search";
-import type { PluginSidebarGroup } from "@/plugins/sidebar-groups";
+import { isTrainingDashboardGroup, type PluginSidebarGroup } from "@/plugins/sidebar-groups";
 import type { PluginSidebarSection } from "@/plugins/types";
 
 export type SidebarSection = PluginSidebarSection;
@@ -44,18 +44,15 @@ export type SidebarNavItem<Section extends SidebarSection = SidebarSection> =
   | BuiltinSidebarNavItem<Section>
   | PluginSidebarNavItem;
 
-/** The training dashboard has its own shortcut beside the workspace/agent mode switch. */
-export function isTrainingDashboardSidebarItem(
-  item: SidebarNavItem,
-): item is PluginSidebarNavItem & {
-  group: Extract<PluginSidebarGroup, { kind: "legacy" }>;
-} {
-  return (
-    item.kind === "plugin" &&
-    item.group.kind === "legacy" &&
-    item.group.pluginId === "remote-web-apps" &&
-    item.group.contributionId === "dashboard"
-  );
+/** Identifies the training dashboard shortcut in the sidebar. */
+export function isTrainingDashboardSidebarItem(item: SidebarNavItem): boolean {
+  return item.kind === "plugin" && isTrainingDashboardGroup(item.group);
+}
+
+export function isThemeWorkshopSidebarItem(item: SidebarNavItem): boolean {
+  if (item.kind !== "plugin") return false;
+  const title = item.group.title.normalize("NFKC").replace(/\s/g, "").toLowerCase();
+  return title === "主题工坊" || title === "themeworkshop";
 }
 
 const BUILTIN_LABEL_KEYS: Record<BuiltinSidebarItemId, string> = {

@@ -4,11 +4,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 import { PluginSidebarItem } from "@/plugins/sidebar-items";
 import { canCreateWorktreeForProjectKind } from "@/projects/host-projects";
 import { selectHostFeature } from "@/runtime/host-features";
-import {
-  isTrainingDashboardSidebarItem,
-  shownSidebarItems,
-  useSidebarArrangement,
-} from "@/sidebar-nav";
+import { shownSidebarItems, useSidebarArrangement } from "@/sidebar-nav";
 import { useIsDefaultSidebarViewShown } from "@/plugins/sidebar-view";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -29,10 +25,7 @@ export function useVisibleSidebarNavItems() {
   const { arrangement } = useSidebarArrangement("wide");
   const defaultView = useIsDefaultSidebarViewShown();
   return useMemo(
-    () =>
-      shownSidebarItems(arrangement.header).filter(
-        (item) => !defaultView || !isTrainingDashboardSidebarItem(item),
-      ),
+    () => (defaultView ? [] : shownSidebarItems(arrangement.header)),
     [arrangement, defaultView],
   );
 }

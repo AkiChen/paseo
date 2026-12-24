@@ -9,17 +9,16 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { SidebarHeaderRow } from "@/components/sidebar/sidebar-header-row";
 import { DensityIcon } from "@/components/ui/density-icon";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import LayoutGrid from "lucide-react-native/icons/layout-grid";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { SidebarSeparator as AppSidebarSeparator } from "@/components/sidebar/sidebar-separator";
 import { parsePluginIcon, pluginIconComponent } from "../icons";
 import { useSidebarItemFrame } from "./frame";
+import { SidebarShortcutButton } from "./shortcut-button";
 
 /**
  * An item may render several rows. Any press inside a row, on the row or on its trailing content,
@@ -41,8 +40,18 @@ export function SidebarRow({ id, icon, label, onPress, active, trailing }: Sideb
   }, [anchorTo]);
   // Rows get their icon at render, not registration, so an invalid icon throws to the item's boundary.
   const iconComponent = useMemo(
-    () => (icon ? pluginIconComponent(parsePluginIcon("Sidebar row", icon)) : null),
-    [icon],
+    () =>
+      frame.toolIcon ?? (icon ? pluginIconComponent(parsePluginIcon("Sidebar row", icon)) : null),
+    [frame.toolIcon, icon],
+  );
+  const shortcutIcon = useMemo(
+    () =>
+      frame.toolIcon ? (
+        <DensityIcon icon={frame.toolIcon} size="md" color="foreground" />
+      ) : (
+        (iconComponent ?? LayoutGrid)
+      ),
+    [frame.toolIcon, iconComponent],
   );
   // Keyboard activation skips the responder system, so the row's own press anchors as well.
   const handlePress = useCallback(() => {
@@ -64,27 +73,13 @@ export function SidebarRow({ id, icon, label, onPress, active, trailing }: Sideb
     );
   } else if (typeof presentation === "object") {
     row = (
-      <Tooltip delayDuration={300} enabledOnDesktop enabledOnMobile={false}>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={iconComponent ?? LayoutGrid}
-            style={[styles.entryButton, active && styles.entryActive]}
-            textStyle={styles.entryLabel}
-            accessibilityLabel={presentation.tooltip}
-            aria-selected={active}
-            onPress={handlePress}
-            testID={testID}
-            numberOfLines={1}
-          >
-            {presentation.buttonLabel}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">
-          <Text style={styles.tooltipText}>{presentation.tooltip}</Text>
-        </TooltipContent>
-      </Tooltip>
+      <SidebarShortcutButton
+        presentation={presentation}
+        icon={shortcutIcon}
+        active={active}
+        onPress={handlePress}
+        testID={testID}
+      />
     );
   } else {
     row = (
@@ -159,10 +154,6 @@ export function SidebarSeparator() {
 }
 
 const styles = StyleSheet.create((theme) => ({
-  entryButton: { paddingHorizontal: theme.spacing[2] },
-  entryActive: { backgroundColor: theme.colors.surfaceSidebarSelected },
-  entryLabel: { flexShrink: 1, fontSize: theme.fontSize.base, color: theme.colors.foreground },
-  tooltipText: { fontSize: theme.fontSize.sm, color: theme.colors.foreground },
   // Header rows fill the sidebar width; the gap between them is 2px.
   header: {
     marginVertical: theme.spacing[1],

@@ -623,7 +623,7 @@ describe("Phone sidebar top line", () => {
     expect(count("attention")).toBeNull();
   });
 
-  it("places the training dashboard beside the list mode switch without a Plugins group", async () => {
+  it("shows the same launcher and pinned tools under the mode switch on phone and desktop", async () => {
     pointerControl.setPointerMode("touch");
     installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
     const client = getHostRuntimeStore().getClient(USAGE_HOST_ID)!;
@@ -634,9 +634,19 @@ describe("Phone sidebar top line", () => {
         {
           id: "remote-web-apps",
           requirements: { paseo: ">=0.8.0" },
-          clientBundle: `(function() { return { default: function(client) {
+          clientBundle: `(function(require) {
+        const { createElement } = require("react");
+        const { SidebarRow } = require("@getpaseo/plugin/client/ui");
+        return { default: function(client) {
         client.addScreen({ id: "dashboard", title: "Training dashboard", Component: function() { return null; } });
         client.addSidebarItem({ id: "dashboard", title: "Training dashboard", icon: "ChartNoAxesCombined", surface: "dashboard" });
+        client.addSidebarHeaderItem({ id: "ppu", title: "PPU 用卡", Component: function() {
+          return createElement(SidebarRow, { icon: "Server", onPress: function() {} });
+        } });
+        client.addSidebarItem({ id: "datasets", title: "数据验收", icon: "Database", surface: "dashboard" });
+        client.addSidebarFooterItem({ id: "appearance", title: "主题工坊", Component: function() {
+          return createElement(SidebarRow, { icon: "Palette", onPress: function() {} });
+        } });
         return function() {};
       } }; })`,
         },
@@ -650,13 +660,37 @@ describe("Phone sidebar top line", () => {
       '[data-testid="plugin-sidebar-remote-web-apps-dashboard"]',
     )!;
     expect(shortcut).not.toBeNull();
-    expect(shortcut.textContent).toContain("训练指标");
-    expect(shortcut.getBoundingClientRect().width).toBeGreaterThan(64);
-    expect(mode.parentElement?.contains(shortcut)).toBe(true);
-    expect(shortcut.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-      mode.getBoundingClientRect().right,
+    expect(shortcut.textContent).toContain("Training metrics");
+    const quick = container.querySelector('[data-testid="sidebar-quick-tools"]')!;
+    expect(quick.contains(shortcut)).toBe(true);
+    expect(quick.textContent).toContain("PPU 用卡");
+    expect(quick.textContent).not.toContain("数据验收");
+    expect(quick.textContent).not.toContain("主题工坊");
+    const ppuShortcut = quick.querySelector<HTMLElement>(
+      '[data-testid="plugin-sidebar-remote-web-apps-ppu"]',
+    )!;
+    const shortcutTypography = (button: HTMLElement) => {
+      const label = [...button.querySelectorAll("div")].find(
+        (node) => node.childElementCount === 0 && node.textContent === button.textContent,
+      )!;
+      const { fontFamily, fontSize, fontWeight } = getComputedStyle(label);
+      return { fontFamily, fontSize, fontWeight, height: button.getBoundingClientRect().height };
+    };
+    expect(shortcutTypography(shortcut)).toEqual(shortcutTypography(ppuShortcut));
+    expect(shortcut.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      mode.getBoundingClientRect().bottom,
     );
+    expect(
+      mode.parentElement?.querySelector('[data-testid="sidebar-tools-trigger"]'),
+    ).not.toBeNull();
     expect(container.querySelector('[data-testid="sidebar-plugins-header"]')).toBeNull();
+    const toolsTrigger = page.getByTestId("sidebar-tools-trigger");
+    await toolsTrigger.click();
+    await expect.element(toolsTrigger).toHaveAttribute("aria-expanded", "true");
+    // The browser project stubs the mobile sheet itself. Exercise the catalog through
+    // the desktop presentation below.
+    await toolsTrigger.click();
+    await expect.element(toolsTrigger).toHaveAttribute("aria-expanded", "false");
     await page.viewport(1280, 844);
     await expect.poll(() => Dimensions.get("window").width).toBe(1280);
     await expect
@@ -667,11 +701,38 @@ describe("Phone sidebar top line", () => {
         );
         return (
           shortcuts.length === 1 &&
-          wideMode?.parentElement?.contains(shortcuts[0]!) === true &&
-          shortcuts[0]?.textContent?.includes("训练指标") === true
+          wideMode?.parentElement?.querySelector('[data-testid="sidebar-tools-trigger"]') != null &&
+          container
+            .querySelector('[data-testid="sidebar-quick-tools"]')
+            ?.contains(shortcuts[0]!) === true
         );
       })
       .toBe(true);
+    const desktopShortcuts = container.querySelector('[data-testid="sidebar-quick-tools"]')!;
+    const desktopTraining = desktopShortcuts.querySelector<HTMLElement>(
+      '[data-testid="plugin-sidebar-remote-web-apps-dashboard"]',
+    )!;
+    const desktopPpu = desktopShortcuts.querySelector<HTMLElement>(
+      '[data-testid="plugin-sidebar-remote-web-apps-ppu"]',
+    )!;
+    expect(shortcutTypography(desktopTraining)).toEqual(shortcutTypography(desktopPpu));
+    const themeWorkshop = page.getByTestId("plugin-sidebar-footer-remote-web-apps-appearance");
+    await expect.element(themeWorkshop).not.toBeInTheDocument();
+    await toolsTrigger.click();
+    const toolList = page.getByTestId("sidebar-tools-list");
+    await expect.element(toolList).toHaveTextContent("数据验收");
+    await expect.element(toolList).toHaveTextContent("主题工坊");
+    const themePin = page.getByTestId("sidebar-tool-pin-footer-remote-web-apps-appearance");
+    await expect.element(themePin).toHaveAccessibleName("Pin 主题工坊");
+    const wideQuick = page.getByTestId("sidebar-quick-tools");
+    await page.getByTestId("sidebar-tool-pin-remote-web-apps-datasets").click();
+    await expect.element(wideQuick).toHaveTextContent("+1");
+    await page.getByTestId("sidebar-tool-pin-remote-web-apps-ppu").click();
+    await expect.element(wideQuick).toHaveTextContent("数据验收");
+    await expect.element(wideQuick).not.toHaveTextContent("PPU 用卡");
+    await page.getByTestId("sidebar-tool-pin-remote-web-apps-datasets").click();
+    await themePin.click();
+    await expect.element(wideQuick).toHaveTextContent("主题工坊");
   });
 
   it("leaves the final Agents row above the floating buttons when scrolled to the end", async () => {
@@ -1152,11 +1213,11 @@ describe("Phone sidebar usage strip", () => {
 
     const container = await mountCompactSidebar();
 
-    // Mounted from Frame 1 as loading placeholder, ordered: Logo -> Usage -> Plugins -> Workspaces.
+    // The usage placeholder keeps the tools and workspace list at the same positions.
     const logo = container.querySelector<HTMLElement>('[data-testid="sidebar-phone-logo"]')!;
     const usage = container.querySelector<HTMLElement>('[data-testid="sidebar-usage"]')!;
     const pluginsHeader = container.querySelector<HTMLElement>(
-      '[data-testid="sidebar-plugins-header"]',
+      '[data-testid="sidebar-tools-trigger"]',
     )!;
     const workspacesTitle = container.querySelector<HTMLElement>(
       '[data-testid="sidebar-workspaces-section-header-title"]',

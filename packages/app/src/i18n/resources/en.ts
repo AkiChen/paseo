@@ -1480,6 +1480,13 @@ export const en = {
       waiting: "Waiting",
       done: "Done",
     },
+    tools: {
+      title: "Tools",
+      quick: "Pinned tools",
+      training: "Training metrics",
+      pin: "Pin {{label}}",
+      unpin: "Unpin {{label}}",
+    },
     listMode: {
       workspaces: "Workspaces",
       agents: "Agents",

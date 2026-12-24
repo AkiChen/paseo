@@ -1500,6 +1500,13 @@ export const fr: TranslationResources = {
       waiting: "En attente",
       done: "Terminé",
     },
+    tools: {
+      title: "Outils",
+      quick: "Outils épinglés",
+      training: "Métriques d’entraînement",
+      pin: "Épingler {{label}}",
+      unpin: "Désépingler {{label}}",
+    },
     listMode: {
       workspaces: "Espaces de travail",
       agents: "Agents",

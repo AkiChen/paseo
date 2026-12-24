@@ -41,6 +41,15 @@ export type PluginSidebarGroup =
       targets: PluginLegacySidebarTarget[];
     });
 
+export function isTrainingDashboardGroup(group: PluginSidebarGroup): boolean {
+  return group.pluginId === "remote-web-apps" && group.contributionId === "dashboard";
+}
+
+export function isPpuUsageSidebarGroup(group: PluginSidebarGroup): boolean {
+  // Standalone installations of the PPU page may use different plugin IDs.
+  return group.title.normalize("NFKC").replace(/\s/g, "").toLowerCase() === "ppu用卡";
+}
+
 function groupKey(pluginId: string, section: PluginSidebarSection, itemId: string) {
   return section === "header"
     ? legacySidebarItemHostKey(pluginId, itemId)

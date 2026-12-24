@@ -1500,6 +1500,13 @@ export const ptBR: TranslationResources = {
       waiting: "Aguardando",
       done: "Concluído",
     },
+    tools: {
+      title: "Ferramentas",
+      quick: "Ferramentas fixadas",
+      training: "Métricas de treinamento",
+      pin: "Fixar {{label}}",
+      unpin: "Desafixar {{label}}",
+    },
     listMode: {
       workspaces: "Workspaces",
       agents: "Agentes",

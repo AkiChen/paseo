@@ -1458,6 +1458,13 @@ export const zhCN: TranslationResources = {
       waiting: "等待中",
       done: "已完成",
     },
+    tools: {
+      title: "工具",
+      quick: "常用工具",
+      training: "训练指标",
+      pin: "固定 {{label}}",
+      unpin: "取消固定 {{label}}",
+    },
     listMode: {
       workspaces: "工作区",
       agents: "Agents",

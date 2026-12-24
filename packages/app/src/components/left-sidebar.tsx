@@ -85,6 +85,7 @@ import {
   builtinSidebarNavIcon,
   builtinSidebarNavLabelKey,
   builtinSidebarNavShortcutAction,
+  isThemeWorkshopSidebarItem,
   shownSidebarItems,
   useSidebarArrangement,
   type BuiltinSidebarItemId,
@@ -990,7 +991,7 @@ function SidebarFooterRows({ onBeforeNavigate }: { onBeforeNavigate?: () => void
   const { arrangement } = useSidebarArrangement("wide");
   const rowsRef = useRef<View | null>(null);
   const visibleItems = shownSidebarItems(arrangement.footer).filter(
-    (item) => !isAgentUsageSidebarItem(item),
+    (item) => !isAgentUsageSidebarItem(item) && !isThemeWorkshopSidebarItem(item),
   );
   if (visibleItems.length === 0) return null;
   return (

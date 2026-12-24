@@ -1,4 +1,5 @@
-import { createContext, useContext } from "react";
+import type { PluginIconProps } from "@getpaseo/plugin";
+import { createContext, useContext, type ComponentType } from "react";
 import type { View } from "react-native";
 import type { PluginSidebarSection } from "../types";
 
@@ -10,12 +11,13 @@ export type SidebarItemPresentation =
   | "row"
   | "inline"
   | "menu"
-  | { buttonLabel: string; tooltip: string };
+  | { buttonLabel: string; tooltip: string; pill?: boolean };
 
 /** What the host tells the kit components about the sidebar item they render in. */
 export interface SidebarItemFrame {
   section: PluginSidebarSection;
   presentation: SidebarItemPresentation;
+  toolIcon?: ComponentType<PluginIconProps>;
   title: string;
   testID: string;
   /** A row calls this before its `onPress`, so a popover that press opens anchors to it. */

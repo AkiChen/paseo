@@ -25,12 +25,7 @@ import { foregroundIconColorMapping } from "@/components/ui/icon-color";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIsDefaultSidebarViewShown } from "@/plugins/sidebar-view";
 import { useViewportSnapshot } from "@/shell-layout/viewport-context";
-import {
-  isTrainingDashboardSidebarItem,
-  shownSidebarItems,
-  useSidebarArrangement,
-  type PluginSidebarNavItem,
-} from "@/sidebar-nav";
+import { shownSidebarItems, useSidebarArrangement, type PluginSidebarNavItem } from "@/sidebar-nav";
 import { UsageSidebarItem, UsageSidebarRoot, useUsageInSidebar } from "@/usage";
 import {
   PhoneFloatingControls,
@@ -68,10 +63,7 @@ export const PhoneSidebarChrome = memo(function PhoneSidebarChrome({
   const { arrangement } = useSidebarArrangement("compact");
   const isDefaultSidebarView = useIsDefaultSidebarViewShown();
   const plugins = useMemo(
-    () =>
-      shownSidebarItems(arrangement.plugins).filter(
-        (item) => !isDefaultSidebarView || !isTrainingDashboardSidebarItem(item),
-      ),
+    () => (isDefaultSidebarView ? [] : shownSidebarItems(arrangement.plugins)),
     [arrangement.plugins, isDefaultSidebarView],
   );
   const bottomInsets = useMemo<SidebarListBottomInsets>(
