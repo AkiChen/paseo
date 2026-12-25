@@ -1521,6 +1521,7 @@ export const ru: TranslationResources = {
     agents: {
       empty: "Нет недавних агентов",
       ungrouped: "Без группы",
+      compactGroups: "Компактный вид групп агентов",
       moveToTopic: "Переместить в тему",
       newTopic: "Новая тема…",
       createTopic: "Создать тему",

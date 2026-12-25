@@ -1519,6 +1519,7 @@ export const ja: TranslationResources = {
     agents: {
       empty: "最近のエージェントはありません",
       ungrouped: "未分類",
+      compactGroups: "エージェントグループをコンパクト表示",
       moveToTopic: "トピックに移動",
       newTopic: "新しいトピック…",
       createTopic: "トピックを作成",

@@ -123,7 +123,13 @@ export function buildAgentTopics(agents: readonly AggregatedAgent[]): AgentTopic
     byTopic.set(id, topic);
   }
 
-  return Array.from(byTopic.values()).sort((a, b) => a.details.name.localeCompare(b.details.name));
+  // Members enter each group newest first, so the first member is the group's last activity.
+  return Array.from(byTopic.values()).sort(
+    (a, b) =>
+      b.agents[0].lastActivityAt.getTime() - a.agents[0].lastActivityAt.getTime() ||
+      a.details.name.localeCompare(b.details.name) ||
+      a.details.id.localeCompare(b.details.id),
+  );
 }
 
 export function buildRecentAgentSections(

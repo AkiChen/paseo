@@ -135,6 +135,7 @@ export interface AppSettings {
   sidebarNavItems: SidebarNavPreference[];
   /** Explicit tool pins, keyed by sidebar contribution so disconnected tools keep their pins. */
   sidebarToolPins: Record<string, boolean>;
+  compactAgentGroups: boolean;
   /** Sidebar footer items in display order; empty means the default order, all visible. */
   sidebarFooterItems: SidebarNavPreference[];
   /** How usage reads and which windows the sidebar summary shows. */
@@ -204,6 +205,7 @@ export const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   sidebarPluginRowBadgeItems: {},
   sidebarNavItems: [],
   sidebarToolPins: {},
+  compactAgentGroups: false,
   sidebarFooterItems: [],
   usage: DEFAULT_USAGE_PREFERENCES,
   autoExpandReasoning: false,
@@ -320,6 +322,7 @@ const StoredAppSettingsSchema = z
     sidebarPluginRowBadgeItems: z.record(z.string(), z.boolean()).catch({}),
     sidebarNavItems: z.array(z.object({ key: z.string(), visible: z.boolean() })).catch([]),
     sidebarToolPins: z.record(z.string(), z.boolean()).catch({}),
+    compactAgentGroups: z.boolean().catch(false),
     sidebarFooterItems: z.array(z.object({ key: z.string(), visible: z.boolean() })).catch([]),
     usage: UsagePreferencesSchema,
     autoExpandReasoning: z.boolean().catch(false),

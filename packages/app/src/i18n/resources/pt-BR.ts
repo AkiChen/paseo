@@ -1531,6 +1531,7 @@ export const ptBR: TranslationResources = {
     agents: {
       empty: "Nenhum agente recente",
       ungrouped: "Sem grupo",
+      compactGroups: "Grupos de agentes compactos",
       moveToTopic: "Mover para tópico",
       newTopic: "Novo tópico…",
       createTopic: "Criar tópico",

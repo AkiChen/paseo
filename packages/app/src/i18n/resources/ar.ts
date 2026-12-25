@@ -1503,6 +1503,7 @@ export const ar: TranslationResources = {
     agents: {
       empty: "لا يوجد وكلاء حديثون",
       ungrouped: "بلا مجموعة",
+      compactGroups: "عرض مجموعات الوكلاء بشكل مضغوط",
       moveToTopic: "نقل إلى موضوع",
       newTopic: "موضوع جديد…",
       createTopic: "إنشاء موضوع",

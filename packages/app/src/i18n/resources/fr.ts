@@ -1531,6 +1531,7 @@ export const fr: TranslationResources = {
     agents: {
       empty: "Aucun agent récent",
       ungrouped: "Sans groupe",
+      compactGroups: "Groupes d’agents compacts",
       moveToTopic: "Déplacer vers un sujet",
       newTopic: "Nouveau sujet…",
       createTopic: "Créer un sujet",

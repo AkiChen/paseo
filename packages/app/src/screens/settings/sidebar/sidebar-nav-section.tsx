@@ -11,7 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Shortcut } from "@/components/ui/shortcut";
 import { Switch } from "@/components/ui/switch";
 import { useShortcutKeys } from "@/keyboard";
-import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+import { SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@/components/settings";
+import { useAppSettings } from "@/hooks/use-settings";
 import {
   builtinSidebarNavIcon,
   builtinSidebarNavLabelKey,
@@ -154,10 +155,28 @@ function SidebarPlaceCard({
  * what the user can switch and order there.
  */
 export function SidebarNavSection(): ReactElement {
+  const { t } = useTranslation();
+  const { settings, updateSettings } = useAppSettings();
   const { arrangement, setVisible, move } = useSidebarArrangement(useSidebarLayout());
+  const setCompactAgentGroups = useCallback(
+    (compactAgentGroups: boolean) => {
+      void updateSettings({ compactAgentGroups });
+    },
+    [updateSettings],
+  );
   return (
     <>
       <SidebarViewPicker />
+      <SettingsSection title={t("sidebar.listMode.agents")}>
+        <SettingsCard>
+          <SettingsSwitch
+            label={t("sidebar.agents.compactGroups")}
+            value={settings.compactAgentGroups}
+            onValueChange={setCompactAgentGroups}
+            testID="sidebar-settings-compact-agent-groups"
+          />
+        </SettingsCard>
+      </SettingsSection>
       {sidebarPlaces(arrangement).map((place) => (
         <SidebarPlaceCard key={place.id} place={place} onMove={move} onSetVisible={setVisible} />
       ))}

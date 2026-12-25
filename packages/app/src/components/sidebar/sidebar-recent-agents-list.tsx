@@ -1,6 +1,6 @@
 import { Archive, Folder, FolderOpen, Trash2 } from "lucide-react-native";
 import Pencil from "lucide-react-native/icons/pencil";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -26,6 +26,7 @@ import { useAggregatedAgents, type AggregatedAgent } from "@/hooks/use-aggregate
 import { useArchiveAgent } from "@/hooks/use-archive-agent";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
 import { useDeleteAgent, type DeleteAgentInput } from "@/hooks/use-delete-agent";
+import { useAppSettings } from "@/hooks/use-settings";
 import { useHostProjects } from "@/projects/host-projects";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
@@ -54,6 +55,7 @@ import {
   AGENT_TOPIC_LABEL,
   AGENT_TOPIC_MAX_LENGTH,
   type AgentTopicDetails,
+  type AgentTopic,
   buildAgentTopics,
   buildRecentAgentSections,
   type RecentAgentGroup,
@@ -76,6 +78,8 @@ const ThemedTrash = withUnistyles(Trash2);
 const archiveLeadingIcon = <ThemedArchive size={14} uniProps={foregroundMutedColorMapping} />;
 const renameLeadingIcon = <ThemedPencil size={14} uniProps={foregroundMutedColorMapping} />;
 const deleteLeadingIcon = <ThemedTrash size={14} uniProps={destructiveColorMapping} />;
+const TOPIC_HEADER_HEIGHT = 36;
+const COMPACT_TOPIC_ROWS = 3;
 
 /** A favorite is always resolved from the aggregated list, so its workspace is known. */
 type FavoriteAgent = AggregatedAgent & { workspaceId: string };
@@ -103,6 +107,10 @@ export function SidebarRecentAgentsList({
   onBeforeNavigate,
 }: SidebarRecentAgentsListProps) {
   const { t } = useTranslation();
+  const {
+    settings: { compactAgentGroups },
+  } = useAppSettings();
+  const agentScroll = useRef<ScrollView>(null);
   const { list: bottomClearance } = useSidebarListBottomInsets();
   const bottomClearanceStyle = useMemo(() => ({ height: bottomClearance }), [bottomClearance]);
   const hosts = useHosts();
@@ -170,9 +178,44 @@ export function SidebarRecentAgentsList({
   const selectedTopicId = topics.find((topic) =>
     topic.agents.some((agent) => favoriteAgentKey(agent) === selectedAgentKey),
   )?.details.id;
+  const [compactChoice, setCompactChoice] = useState<{
+    agentKey: string | null;
+    topicId: string | null;
+  }>();
+  const compactTopicId =
+    compactChoice?.agentKey === selectedAgentKey ? compactChoice.topicId : selectedTopicId;
+  const compactTopic = compactAgentGroups
+    ? topics.find(({ details }) => details.id === compactTopicId)
+    : undefined;
+  const compactTopicRailStyle = useMemo(
+    () => ({
+      height: Math.min(topics.length, COMPACT_TOPIC_ROWS) * TOPIC_HEADER_HEIGHT,
+    }),
+    [topics.length],
+  );
   useEffect(() => {
     if (selectedTopicId) setSectionExpanded(topicSectionKey(selectedTopicId), true);
   }, [selectedAgentKey, selectedTopicId, setSectionExpanded]);
+  const toggleTopic = useCallback(
+    (id: string) => {
+      if (compactAgentGroups) {
+        setCompactChoice({
+          agentKey: selectedAgentKey,
+          topicId: compactTopicId === id ? null : id,
+        });
+        agentScroll.current?.scrollTo({ y: 0, animated: false });
+        return;
+      }
+      const key = topicSectionKey(id);
+      setSectionExpanded(key, !expandedSections.includes(key));
+    },
+    [compactAgentGroups, compactTopicId, expandedSections, selectedAgentKey, setSectionExpanded],
+  );
+  const editTopicName = useCallback(
+    (id: string, name: string) =>
+      setNameEditor({ kind: "renameTopic", topicId: id, currentTitle: name }),
+    [],
+  );
 
   const saveAgentTopic = useCallback(
     async (target: DeleteAgentInput, topic: AgentTopicDetails | null) => {
@@ -308,15 +351,58 @@ export function SidebarRecentAgentsList({
     );
   }
 
+  function renderTopicHeader(topic: AgentTopic, expanded: boolean) {
+    const { id, name } = topic.details;
+    return (
+      <AgentTopicHeader
+        key={id}
+        id={id}
+        name={name}
+        expanded={expanded}
+        agents={topic.agents}
+        onToggle={toggleTopic}
+        onRename={editTopicName}
+      />
+    );
+  }
+
+  function renderTopicRows(topic: AgentTopic) {
+    const statusGroups = buildRecentAgentSections(topic.agents, t);
+    return (
+      <View style={styles.topicRows}>
+        {statusGroups.map((group) => renderStatusGroup(group, statusGroups.length > 1, "topic"))}
+      </View>
+    );
+  }
+
   return (
     <>
+      {compactAgentGroups && topics.length > 0 ? (
+        <ScrollView
+          style={[styles.compactTopics, compactTopicRailStyle]}
+          contentContainerStyle={styles.compactTopicsContent}
+          showsVerticalScrollIndicator={topics.length > COMPACT_TOPIC_ROWS}
+          testID="sidebar-compact-agent-groups"
+        >
+          {topics.map((topic) => renderTopicHeader(topic, topic.details.id === compactTopicId))}
+        </ScrollView>
+      ) : null}
       <ScrollView
+        ref={agentScroll}
         style={styles.list}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         testID="sidebar-recent-agents-scroll"
         refreshControl={refreshControl}
       >
+        {compactTopic ? (
+          <View testID={`sidebar-agent-topic-section-${compactTopic.details.id}`}>
+            <Text numberOfLines={1} style={styles.compactTopicTitle}>
+              {compactTopic.details.name}
+            </Text>
+            {renderTopicRows(compactTopic)}
+          </View>
+        ) : null}
         {favoriteAgents.length > 0 ? (
           <View style={styles.favoriteSection} testID="sidebar-recent-agents-favorites">
             <SidebarSectionHeader
@@ -337,33 +423,19 @@ export function SidebarRecentAgentsList({
             ) : null}
           </View>
         ) : null}
-        {topics.map((topic) => {
-          const { id, name } = topic.details;
-          const key = topicSectionKey(id);
-          const expanded = expandedSections.includes(key);
-          const statusGroups = buildRecentAgentSections(topic.agents, t);
-          return (
-            <View key={key} testID={`sidebar-agent-topic-section-${id}`}>
-              <AgentTopicHeader
-                id={id}
-                name={name}
-                expanded={expanded}
-                agents={topic.agents}
-                onToggle={() => setSectionExpanded(key, !expanded)}
-                onRename={() =>
-                  setNameEditor({ kind: "renameTopic", topicId: id, currentTitle: name })
-                }
-              />
-              {expanded ? (
-                <View style={styles.topicRows}>
-                  {statusGroups.map((group) =>
-                    renderStatusGroup(group, statusGroups.length > 1, "topic"),
-                  )}
+        {!compactAgentGroups
+          ? topics.map((topic) => {
+              const { id } = topic.details;
+              const key = topicSectionKey(id);
+              const expanded = expandedSections.includes(key);
+              return (
+                <View key={key} testID={`sidebar-agent-topic-section-${id}`}>
+                  {renderTopicHeader(topic, expanded)}
+                  {expanded ? renderTopicRows(topic) : null}
                 </View>
-              ) : null}
-            </View>
-          );
-        })}
+              );
+            })
+          : null}
         {groups.length > 0 ? (
           <View testID="sidebar-agents-ungrouped">
             {topics.length > 0 ? (
@@ -448,12 +520,14 @@ function AgentTopicHeader({
   name: string;
   expanded: boolean;
   agents: readonly AggregatedAgent[];
-  onToggle: () => void;
-  onRename: () => void;
+  onToggle: (id: string) => void;
+  onRename: (id: string, name: string) => void;
 }) {
   const { t } = useTranslation();
   const statuses = useAgentStatusSummaryItems(agents);
   const summary = statuses.map(({ label }) => label).join(", ");
+  const toggle = useCallback(() => onToggle(id), [id, onToggle]);
+  const rename = useCallback(() => onRename(id, name), [id, name, onRename]);
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -461,7 +535,7 @@ function AgentTopicHeader({
         accessibilityLabel={expanded || !summary ? name : `${name}, ${summary}`}
         accessibilityState={{ expanded }}
         aria-expanded={expanded}
-        onPress={onToggle}
+        onPress={toggle}
         style={({ hovered }) => [styles.topicHeader, hovered && styles.rowHovered]}
         testID={`sidebar-agent-topic-${id}`}
       >
@@ -488,7 +562,7 @@ function AgentTopicHeader({
         <SidebarGroupChevron collapsed={!expanded} color="foregroundMuted" />
       </ContextMenuTrigger>
       <ContextMenuContent align="start" width={200}>
-        <ContextMenuItem leading={renameLeadingIcon} onSelect={onRename}>
+        <ContextMenuItem leading={renameLeadingIcon} onSelect={rename}>
           {t("sidebar.agents.renameTopic")}
         </ContextMenuItem>
       </ContextMenuContent>
@@ -770,6 +844,19 @@ const styles = StyleSheet.create((theme) => ({
   list: {
     flex: 1,
   },
+  compactTopics: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  compactTopicsContent: {
+    paddingHorizontal: theme.spacing[2],
+  },
+  compactTopicTitle: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[1.5],
+  },
   listContent: {
     paddingHorizontal: theme.spacing[2],
     // Optical inset shared with the workspace list: the first row sits where that list's header
@@ -787,7 +874,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[0.5],
   },
   topicHeader: {
-    minHeight: 36,
+    minHeight: TOPIC_HEADER_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1.5],

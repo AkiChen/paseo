@@ -1506,6 +1506,7 @@ export const ko: TranslationResources = {
     agents: {
       empty: "최근 에이전트가 없습니다",
       ungrouped: "그룹 없음",
+      compactGroups: "에이전트 그룹 간략히 표시",
       moveToTopic: "주제로 이동",
       newTopic: "새 주제…",
       createTopic: "주제 만들기",

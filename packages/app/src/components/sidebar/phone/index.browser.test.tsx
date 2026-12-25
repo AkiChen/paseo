@@ -566,6 +566,66 @@ async function mountCompactSidebar(): Promise<HTMLDivElement> {
 }
 
 describe("Phone sidebar top line", () => {
+  it("keeps three recent group headers in an independently scrollable rail", async () => {
+    await AsyncStorage.setItem(
+      APP_SETTINGS_KEY,
+      JSON.stringify({ ...DEFAULT_CLIENT_SETTINGS, compactAgentGroups: true }),
+    );
+    installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
+    const container = await mountCompactSidebar();
+    const topics = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
+    const agents = new Map(
+      [...topics, ...Array.from({ length: 24 }, (_, index) => `Ungrouped ${index}`)].map(
+        (title, index) => [
+          title,
+          {
+            ...agentFixture,
+            id: title,
+            serverId: USAGE_HOST_ID,
+            title,
+            labels: index < topics.length ? { "paseo.sidebar.topic": title } : agentFixture.labels,
+            lastActivityAt: new Date(index + 1),
+          },
+        ],
+      ),
+    );
+    await act(async () => {
+      const { sessions } = useSessionStore.getState();
+      useSessionStore.setState({
+        sessions: { ...sessions, [USAGE_HOST_ID]: { ...sessions[USAGE_HOST_ID]!, agents } },
+      });
+      useSidebarListModeStore.getState().setMode("agents");
+    });
+    await expect.element(page.getByTestId("sidebar-compact-agent-groups")).toBeVisible();
+    const rail = container.querySelector<HTMLElement>(
+      '[data-testid="sidebar-compact-agent-groups"]',
+    )!;
+    const feed = container.querySelector<HTMLElement>(
+      '[data-testid="sidebar-recent-agents-scroll"]',
+    )!;
+    const headers = [...rail.querySelectorAll<HTMLElement>('[role="button"]')];
+    const headerHeight = headers[0].getBoundingClientRect().height;
+    expect(headers.map((header) => header.dataset.testid)).toEqual(
+      topics.toReversed().map((topic) => `sidebar-agent-topic-${topic}`),
+    );
+    expect(rail.clientHeight).toBe(headerHeight * 3);
+    expect(rail.scrollHeight).toBeGreaterThan(rail.clientHeight);
+    const fixedTop = rail.getBoundingClientRect().top;
+    feed.scrollTop = 150;
+    expect(feed.scrollTop).toBeGreaterThan(0);
+    expect(rail.getBoundingClientRect().top).toBe(fixedTop);
+    rail.scrollTop = rail.scrollHeight;
+    expect(rail.scrollTop).toBeGreaterThan(0);
+    await page.getByTestId("sidebar-agent-topic-Alpha").click();
+    await expect.element(page.getByTestId("sidebar-agent-topic-section-Alpha")).toBeVisible();
+    expect(feed.scrollTop).toBe(0);
+    expect(rail.clientHeight).toBe(headerHeight * 3);
+    await page.getByTestId("sidebar-agent-topic-Alpha").click();
+    await expect
+      .element(page.getByTestId("sidebar-agent-topic-section-Alpha"))
+      .not.toBeInTheDocument();
+  });
+
   it("shows separate live status counts in collapsed agent topics", async () => {
     installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
     const container = await mountCompactSidebar();

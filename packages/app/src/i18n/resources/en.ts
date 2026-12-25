@@ -1511,6 +1511,7 @@ export const en = {
     agents: {
       empty: "No recent agents",
       ungrouped: "Ungrouped",
+      compactGroups: "Compact agent groups",
       moveToTopic: "Move to topic",
       newTopic: "New topic…",
       createTopic: "Create topic",

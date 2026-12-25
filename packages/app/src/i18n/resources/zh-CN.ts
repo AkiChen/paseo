@@ -1489,6 +1489,7 @@ export const zhCN: TranslationResources = {
     agents: {
       empty: "暂无最近使用的 Agent",
       ungrouped: "未分组",
+      compactGroups: "精简 Agent 组显示",
       moveToTopic: "移动到主题",
       newTopic: "新建主题…",
       createTopic: "新建主题",

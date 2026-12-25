@@ -229,6 +229,25 @@ describe("buildRecentAgentGroups", () => {
 });
 
 describe("buildAgentTopics", () => {
+  it("orders topics by their latest visible session with alphabetical ties", () => {
+    const member = (id: string, topic: string, time: number, extra?: Partial<AggregatedAgent>) =>
+      createAgent({
+        id,
+        labels: { [AGENT_TOPIC_LABEL]: topic },
+        lastActivityAt: new Date(time),
+        ...extra,
+      });
+    const topics = buildAgentTopics([
+      member("alpha-old", "Alpha", 5),
+      member("zulu-old", "Zulu", 1),
+      member("beta", "Beta", 5),
+      member("zulu-new", "Zulu", 10),
+      member("alpha-archived", "Alpha", 15, { archivedAt: new Date(15) }),
+    ]);
+    expect(topics.map(({ details }) => details.name)).toEqual(["Zulu", "Alpha", "Beta"]);
+    expect(topics[0].agents.map(({ id }) => id)).toEqual(["zulu-new", "zulu-old"]);
+  });
+
   it("keeps the group identity across hosts when a member has newer shared settings", () => {
     const details = { id: "验数", name: "数据验收", icon: "data", revision: 3 };
     const olderCopy = createAgent({
