@@ -1,5 +1,4 @@
-import type { PluginIconProps } from "@getpaseo/plugin";
-import { createContext, useContext, type ComponentType } from "react";
+import { createContext, useContext } from "react";
 import type { View } from "react-native";
 import type { PluginSidebarSection } from "../types";
 
@@ -17,7 +16,6 @@ export type SidebarItemPresentation =
 export interface SidebarItemFrame {
   section: PluginSidebarSection;
   presentation: SidebarItemPresentation;
-  toolIcon?: ComponentType<PluginIconProps>;
   title: string;
   testID: string;
   /** A row calls this before its `onPress`, so a popover that press opens anchors to it. */

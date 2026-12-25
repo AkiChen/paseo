@@ -9,7 +9,6 @@ import { buildPluginSurfaceRoute, hostIdFromPathname } from "../routes";
 import { selectPluginSidebarTarget, type PluginSidebarGroup } from "../sidebar-groups";
 import type { SidebarItemPresentation } from "./frame";
 import { SidebarShortcutButton } from "./shortcut-button";
-import { sidebarToolIcon } from "./tool-icons";
 
 // COMPAT(pluginSidebarAliases): added in v0.11.0, remove after 2027-03-29
 /**
@@ -39,7 +38,7 @@ export function LegacyPluginSidebarRow({
     usePanelStore.getState().showMobileAgent();
     router.push(route);
   }, [group.key, onBeforeNavigate, route, target.plugin.serverId]);
-  const icon = sidebarToolIcon(group) ?? pluginIconComponent(group.icon);
+  const icon = pluginIconComponent(group.icon);
   const shortcutIcon = useMemo(
     () => (shortcut ? <DensityIcon icon={icon} size="md" color="foreground" /> : null),
     [icon, shortcut],

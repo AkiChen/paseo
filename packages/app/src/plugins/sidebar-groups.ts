@@ -46,8 +46,7 @@ export function isTrainingDashboardGroup(group: PluginSidebarGroup): boolean {
 }
 
 export function isPpuUsageSidebarGroup(group: PluginSidebarGroup): boolean {
-  // Standalone installations of the PPU page may use different plugin IDs.
-  return group.title.normalize("NFKC").replace(/\s/g, "").toLowerCase() === "ppu用卡";
+  return group.pluginId === "ppu-capacity" && group.contributionId === "capacity";
 }
 
 function groupKey(pluginId: string, section: PluginSidebarSection, itemId: string) {

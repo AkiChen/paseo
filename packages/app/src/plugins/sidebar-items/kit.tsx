@@ -40,18 +40,12 @@ export function SidebarRow({ id, icon, label, onPress, active, trailing }: Sideb
   }, [anchorTo]);
   // Rows get their icon at render, not registration, so an invalid icon throws to the item's boundary.
   const iconComponent = useMemo(
-    () =>
-      frame.toolIcon ?? (icon ? pluginIconComponent(parsePluginIcon("Sidebar row", icon)) : null),
-    [frame.toolIcon, icon],
+    () => (icon ? pluginIconComponent(parsePluginIcon("Sidebar row", icon)) : null),
+    [icon],
   );
   const shortcutIcon = useMemo(
-    () =>
-      frame.toolIcon ? (
-        <DensityIcon icon={frame.toolIcon} size="md" color="foreground" />
-      ) : (
-        (iconComponent ?? LayoutGrid)
-      ),
-    [frame.toolIcon, iconComponent],
+    () => <DensityIcon icon={iconComponent ?? LayoutGrid} size="md" color="foreground" />,
+    [iconComponent],
   );
   // Keyboard activation skips the responder system, so the row's own press anchors as well.
   const handlePress = useCallback(() => {

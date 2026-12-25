@@ -50,6 +50,15 @@ import { useSidebarListModeStore } from "@/stores/sidebar-list-mode-store";
 import { useUsageSummaryLines } from "@/usage/summary-lines";
 import { WindowChromeProvider } from "@/utils/desktop-window";
 
+vi.mock("react-native-svg", async (importOriginal) => {
+  const { createElement } = await import("react");
+  return {
+    ...(await importOriginal<typeof import("react-native-svg")>()),
+    SvgXml: ({ xml, width, color }: { xml: string; width: number; color: string }) =>
+      createElement("svg", { width, color, "data-svg-xml": xml }),
+  };
+});
+
 class FakeMediaQueryList {
   private readonly listeners = new Set<() => void>();
 
@@ -688,6 +697,7 @@ describe("Phone sidebar top line", () => {
     installUsageHost({ listUsageReports: async () => ({ reports: [] }) });
     const client = getHostRuntimeStore().getClient(USAGE_HOST_ID)!;
     pluginExecutionApprovals.setDecision(USAGE_HOST_ID, "remote-web-apps", "approved");
+    pluginExecutionApprovals.setDecision(USAGE_HOST_ID, "ppu-capacity", "approved");
     pluginRegistry.installCatalog(
       USAGE_HOST_ID,
       [
@@ -699,16 +709,35 @@ describe("Phone sidebar top line", () => {
         const { SidebarRow } = require("@getpaseo/plugin/client/ui");
         return { default: function(client) {
         client.addScreen({ id: "dashboard", title: "Training dashboard", Component: function() { return null; } });
-        client.addSidebarItem({ id: "dashboard", title: "Training dashboard", icon: "ChartNoAxesCombined", surface: "dashboard" });
-        client.addSidebarHeaderItem({ id: "ppu", title: "PPU 用卡", Component: function() {
-          return createElement(SidebarRow, { icon: "Server", onPress: function() {} });
-        } });
+        client.addSidebarItem({
+          id: "dashboard",
+          title: "Training dashboard",
+          icon: { svg: '<svg viewBox="0 0 24 24"><path stroke="currentColor" d="M3 15l5-5 4 3 7-8" /></svg>' },
+          surface: "dashboard",
+        });
         client.addSidebarItem({ id: "datasets", title: "数据验收", icon: "Database", surface: "dashboard" });
         client.addSidebarFooterItem({ id: "appearance", title: "主题工坊", Component: function() {
           return createElement(SidebarRow, { icon: "Palette", onPress: function() {} });
         } });
         return function() {};
       } }; })`,
+        },
+        {
+          id: "ppu-capacity",
+          requirements: { paseo: ">=0.8.0" },
+          clientBundle: `(function(require) {
+            const { createElement } = require("react");
+            const { SidebarRow } = require("@getpaseo/plugin/client/ui");
+            return { default: function(client) {
+              client.addSidebarHeaderItem({ id: "capacity", title: "PPU Capacity", Component: function() {
+                return createElement(SidebarRow, {
+                  icon: { svg: '<svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor" /></svg>' },
+                  onPress: function() {},
+                });
+              } });
+              return function() {};
+            } };
+          })`,
         },
       ],
       { client, audio: { play: async () => 0 } },
@@ -723,11 +752,11 @@ describe("Phone sidebar top line", () => {
     expect(shortcut.textContent).toContain("Training metrics");
     const quick = container.querySelector('[data-testid="sidebar-quick-tools"]')!;
     expect(quick.contains(shortcut)).toBe(true);
-    expect(quick.textContent).toContain("PPU 用卡");
+    expect(quick.textContent).toContain("PPU Capacity");
     expect(quick.textContent).not.toContain("数据验收");
     expect(quick.textContent).not.toContain("主题工坊");
     const ppuShortcut = quick.querySelector<HTMLElement>(
-      '[data-testid="plugin-sidebar-remote-web-apps-ppu"]',
+      '[data-testid="plugin-sidebar-ppu-capacity-capacity"]',
     )!;
     const shortcutTypography = (button: HTMLElement) => {
       const label = [...button.querySelectorAll("div")].find(
@@ -737,6 +766,15 @@ describe("Phone sidebar top line", () => {
       return { fontFamily, fontSize, fontWeight, height: button.getBoundingClientRect().height };
     };
     expect(shortcutTypography(shortcut)).toEqual(shortcutTypography(ppuShortcut));
+    const assertPluginIconsMatch = (training: HTMLElement, ppu: HTMLElement) => {
+      const trainingSvg = training.querySelector("svg[data-svg-xml]")!;
+      const ppuSvg = ppu.querySelector("svg[data-svg-xml]")!;
+      expect(trainingSvg.getAttribute("data-svg-xml")).toContain("M3 15l5-5 4 3 7-8");
+      expect(ppuSvg.getAttribute("data-svg-xml")).toContain("<rect");
+      expect(trainingSvg.getAttribute("width")).toBe(ppuSvg.getAttribute("width"));
+      expect(trainingSvg.getAttribute("color")).toBe(ppuSvg.getAttribute("color"));
+    };
+    assertPluginIconsMatch(shortcut, ppuShortcut);
     expect(shortcut.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       mode.getBoundingClientRect().bottom,
     );
@@ -773,9 +811,10 @@ describe("Phone sidebar top line", () => {
       '[data-testid="plugin-sidebar-remote-web-apps-dashboard"]',
     )!;
     const desktopPpu = desktopShortcuts.querySelector<HTMLElement>(
-      '[data-testid="plugin-sidebar-remote-web-apps-ppu"]',
+      '[data-testid="plugin-sidebar-ppu-capacity-capacity"]',
     )!;
     expect(shortcutTypography(desktopTraining)).toEqual(shortcutTypography(desktopPpu));
+    assertPluginIconsMatch(desktopTraining, desktopPpu);
     const themeWorkshop = page.getByTestId("plugin-sidebar-footer-remote-web-apps-appearance");
     await expect.element(themeWorkshop).not.toBeInTheDocument();
     await toolsTrigger.click();
@@ -787,9 +826,9 @@ describe("Phone sidebar top line", () => {
     const wideQuick = page.getByTestId("sidebar-quick-tools");
     await page.getByTestId("sidebar-tool-pin-remote-web-apps-datasets").click();
     await expect.element(wideQuick).toHaveTextContent("+1");
-    await page.getByTestId("sidebar-tool-pin-remote-web-apps-ppu").click();
+    await page.getByTestId("sidebar-tool-pin-ppu-capacity-capacity").click();
     await expect.element(wideQuick).toHaveTextContent("数据验收");
-    await expect.element(wideQuick).not.toHaveTextContent("PPU 用卡");
+    await expect.element(wideQuick).not.toHaveTextContent("PPU Capacity");
     await page.getByTestId("sidebar-tool-pin-remote-web-apps-datasets").click();
     await themePin.click();
     await expect.element(wideQuick).toHaveTextContent("主题工坊");

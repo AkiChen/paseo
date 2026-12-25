@@ -43,7 +43,6 @@ import {
   type SidebarItemPresentation,
 } from "./frame";
 import { LegacyPluginSidebarRow } from "./legacy";
-import { sidebarToolIcon } from "./tool-icons";
 import { resolvePluginPlatform } from "../platform";
 
 export { SidebarRow, SidebarSeparator } from "./kit";
@@ -134,7 +133,6 @@ function PluginSidebarItemHost({
             item={item}
             section={section}
             presentation={presentation}
-            toolIcon={section === "header" ? sidebarToolIcon(group) : undefined}
             theme={theme}
             currentScreen={currentPluginScreen(plugin, pathname, routeParams)}
             environment={environment}
@@ -198,7 +196,6 @@ function SidebarItemContent({
   item,
   section,
   presentation,
-  toolIcon,
   theme,
   currentScreen,
   environment,
@@ -211,7 +208,6 @@ function SidebarItemContent({
   item: PluginSidebarTarget["item"];
   section: PluginSidebarSection;
   presentation: SidebarItemPresentation;
-  toolIcon: SidebarItemFrame["toolIcon"];
   theme: PluginTheme;
   currentScreen: PluginScreenLocation | null;
   environment: PluginEnvironment;
@@ -260,7 +256,6 @@ function SidebarItemContent({
     () => ({
       section,
       presentation,
-      toolIcon,
       title: plugin.i18n.resolve(item.title, plugin.locale),
       testID:
         section === "header"
@@ -270,17 +265,7 @@ function SidebarItemContent({
       offerAnchor,
       releaseAnchor,
     }),
-    [
-      anchorTo,
-      item.id,
-      item.title,
-      offerAnchor,
-      plugin,
-      presentation,
-      releaseAnchor,
-      section,
-      toolIcon,
-    ],
+    [anchorTo, item.id, item.title, offerAnchor, plugin, presentation, releaseAnchor, section],
   );
   const itemProps = useMemo<PluginSidebarItemProps>(
     () => ({ ...hostProps, currentScreen, openScreen, openPopover }),

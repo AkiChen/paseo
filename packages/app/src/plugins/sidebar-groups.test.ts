@@ -7,7 +7,11 @@ import {
   pluginScreensHostKey,
   rememberPluginContributionHost,
 } from "./contribution-host";
-import { groupPluginSidebarItems, selectPluginSidebarTarget } from "./sidebar-groups";
+import {
+  groupPluginSidebarItems,
+  isPpuUsageSidebarGroup,
+  selectPluginSidebarTarget,
+} from "./sidebar-groups";
 
 function installed(
   serverId: string,
@@ -97,6 +101,23 @@ describe("groupPluginSidebarItems", () => {
     const groups = groupPluginSidebarItems([installed("host-a")], "footer");
 
     expect(groups.map((group) => group.key)).toEqual(["example/sidebar-footer/status"]);
+  });
+});
+
+describe("isPpuUsageSidebarGroup", () => {
+  it("matches the plugin and entry after a rename and ignores other entries with the same title", () => {
+    const [ppu, otherPlugin, otherEntry] = groupPluginSidebarItems(
+      [
+        installed("host-a", "capacity", [], "ppu-capacity"),
+        installed("host-a", "capacity", [], "other-plugin"),
+        installed("host-a", "dashboard", [], "ppu-capacity"),
+      ],
+      "header",
+    );
+
+    expect(isPpuUsageSidebarGroup({ ...ppu!, title: "PPU 用量" })).toBe(true);
+    expect(isPpuUsageSidebarGroup({ ...otherPlugin!, title: "PPU 用卡" })).toBe(false);
+    expect(isPpuUsageSidebarGroup({ ...otherEntry!, title: "PPU 用卡" })).toBe(false);
   });
 });
 
